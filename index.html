@@ -1,0 +1,2320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neighbourhood Navigator | South Asia 3D (Grade 7 Edition)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js & OrbitControls via CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --vice-pink: #ff2a85;
+            --vice-amber: #ff9d00;
+            --vice-cyan: #00f0ff;
+            --vice-emerald: #10b981;
+            --hud-dark: rgba(10, 12, 22, 0.85);
+            --hud-border: rgba(255, 255, 255, 0.16);
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #070913;
+            font-family: 'Inter', sans-serif;
+            color: #ffffff;
+        }
+
+        .font-display {
+            font-family: 'Bebas Neue', sans-serif;
+            letter-spacing: 0.06em;
+        }
+
+        .font-mono-tech {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Fullscreen 3D Canvas */
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* GTA 6 Cinematic Vignette Overlay */
+        .cinematic-vignette {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 2;
+            background: radial-gradient(circle at center, transparent 55%, rgba(5, 7, 16, 0.72) 100%);
+        }
+
+        /* Glassmorphism GTA HUD Panels */
+        .gta-panel {
+            background: var(--hud-dark);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid var(--hud-border);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+        }
+
+        .gta-glow-pink {
+            box-shadow: 0 0 25px rgba(255, 42, 133, 0.45);
+        }
+
+        .gta-glow-emerald {
+            box-shadow: 0 0 25px rgba(16, 185, 129, 0.4);
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.05);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: linear-gradient(180deg, var(--vice-pink), var(--vice-amber));
+            border-radius: 999px;
+        }
+
+        /* Animations */
+        @keyframes slideInRight {
+            from { transform: translateX(40px); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        @keyframes slideInUp {
+            from { transform: translateY(30px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        @keyframes factReveal {
+            0% { transform: scale(0.94) translateY(14px); opacity: 0; }
+            100% { transform: scale(1) translateY(0); opacity: 1; }
+        }
+
+        .animate-slide-right {
+            animation: slideInRight 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        .animate-slide-up {
+            animation: slideInUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        .animate-fact-reveal {
+            animation: factReveal 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* Stat Bar Fill */
+        .stat-bar-fill {
+            transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+            background: linear-gradient(90deg, #ff2a85 0%, #ff9d00 100%);
+        }
+
+        /* Touch D-pad for Mobile */
+        .dpad-btn {
+            background: rgba(15, 20, 35, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(8px);
+            transition: all 0.12s ease;
+        }
+        .dpad-btn:active {
+            background: rgba(255, 42, 133, 0.65);
+            transform: scale(0.93);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D Viewport -->
+    <div id="canvas-container"></div>
+    <div class="cinematic-vignette"></div>
+
+    <!-- =========================================================
+         SCREEN 1: GTA 6 CHARACTER SELECTION OVERLAY
+    ========================================================= -->
+    <div id="character-screen" class="fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-8 pointer-events-none">
+        
+        <!-- Top Title Header -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pointer-events-auto">
+            <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-pink-500/20 border border-pink-400/40 text-pink-300 text-xs font-mono-tech uppercase tracking-widest mb-1">
+                    <span class="w-2 h-2 rounded-full bg-pink-400 animate-ping"></span>
+                    Grade 7 Social Science + ICT • South Asia Geo-Engine
+                </div>
+                <h1 class="font-display text-4xl sm:text-6xl tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-pink-400 to-cyan-300 drop-shadow-lg">
+                    NEIGHBOURHOOD NAVIGATOR
+                </h1>
+            </div>
+            <div class="gta-panel px-4 py-2.5 rounded-xl flex items-center gap-3 self-start">
+                <div class="text-right">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400 font-mono-tech">Select Operative</div>
+                    <div class="text-sm font-bold text-amber-300">Explore India & Its 8 Neighbours</div>
+                </div>
+                <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-pink-500 to-amber-500 flex items-center justify-center font-display text-xl">
+                    VI
+                </div>
+            </div>
+        </div>
+
+        <!-- Middle / Bottom Character Wheel & Dossier -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-end my-auto pt-4">
+            
+            <!-- Left: Character Selector Cards -->
+            <div class="lg:col-span-5 flex flex-col gap-3 pointer-events-auto">
+                <div class="text-xs font-mono-tech uppercase tracking-widest text-cyan-300 mb-1 flex items-center gap-2">
+                    <span>// Step 1: Choose Explorer</span>
+                    <span class="h-px flex-1 bg-gradient-to-r from-cyan-400/50 to-transparent"></span>
+                </div>
+
+                <div id="character-cards" class="grid grid-cols-3 lg:grid-cols-1 gap-2.5">
+                    <!-- Populated via JS -->
+                </div>
+            </div>
+
+            <!-- Spacer so 3D Character Model shines in center-right -->
+            <div class="hidden lg:block lg:col-span-3"></div>
+
+            <!-- Right: Selected Operative Stats & Launch Button -->
+            <div class="lg:col-span-4 gta-panel rounded-2xl p-5 sm:p-6 pointer-events-auto animate-slide-up border-t-2 border-t-pink-500">
+                <div class="flex items-start justify-between gap-2 mb-3">
+                    <div>
+                        <span id="char-role-badge" class="text-[11px] font-mono-tech uppercase tracking-widest px-2.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/30">
+                            Field Geographer
+                        </span>
+                        <h2 id="char-name" class="font-display text-4xl sm:text-5xl mt-1 tracking-wide text-white">
+                            AARAV SHARMA
+                        </h2>
+                    </div>
+                    <div id="char-avatar-badge" class="w-12 h-12 rounded-xl bg-gradient-to-tr from-pink-600 to-amber-400 flex items-center justify-center text-2xl shadow-lg">
+                        🧭
+                    </div>
+                </div>
+
+                <p id="char-bio" class="text-slate-300 text-xs sm:text-sm leading-relaxed mb-4">
+                    Veteran Himalayan surveyor equipped with satellite elevation lidar and rapid border-intel decryption.
+                </p>
+
+                <!-- Mission Objective Summary -->
+                <div class="bg-white/5 border border-white/10 rounded-xl p-3 mb-4 text-xs text-slate-300 space-y-1">
+                    <div class="font-mono-tech text-[10px] uppercase tracking-wider text-cyan-300">🎯 Mission Briefing</div>
+                    <div>• Navigate 3D South Asia & locate India's <b class="text-white">6 Land</b> & <b class="text-cyan-300">2 Island Neighbours</b>.</div>
+                    <div>• Answer questions (+10 pts) & collect <b class="text-amber-300">Geography Fact Cards</b>.</div>
+                </div>
+
+                <!-- GTA Style Stat Bars -->
+                <div class="space-y-2.5 mb-5">
+                    <div>
+                        <div class="flex justify-between text-xs font-mono-tech mb-1">
+                            <span class="text-slate-300">TERRAIN NAVIGATION</span>
+                            <span id="stat-nav-val" class="text-amber-300 font-bold">94%</span>
+                        </div>
+                        <div class="w-full h-2 bg-slate-800/90 rounded-full overflow-hidden p-0.5">
+                            <div id="stat-nav-bar" class="stat-bar-fill h-full rounded-full" style="width: 94%"></div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs font-mono-tech mb-1">
+                            <span class="text-slate-300">GEO-INTEL ANALYSIS</span>
+                            <span id="stat-intel-val" class="text-pink-400 font-bold">90%</span>
+                        </div>
+                        <div class="w-full h-2 bg-slate-800/90 rounded-full overflow-hidden p-0.5">
+                            <div id="stat-intel-bar" class="stat-bar-fill h-full rounded-full" style="width: 90%"></div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs font-mono-tech mb-1">
+                            <span class="text-slate-300">RECON SPEED</span>
+                            <span id="stat-speed-val" class="text-cyan-300 font-bold">84%</span>
+                        </div>
+                        <div class="w-full h-2 bg-slate-800/90 rounded-full overflow-hidden p-0.5">
+                            <div id="stat-speed-bar" class="stat-bar-fill h-full rounded-full" style="width: 84%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <button onclick="enterWorld()" class="w-full py-3.5 px-6 rounded-xl font-display text-2xl tracking-wider text-white bg-gradient-to-r from-pink-600 via-rose-500 to-amber-500 hover:from-pink-500 hover:to-amber-400 transition-all transform hover:scale-[1.02] active:scale-[0.98] gta-glow-pink flex items-center justify-center gap-3 cursor-pointer">
+                    <span>ENTER SOUTH ASIA 3D</span>
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         SCREEN 2: GTA 6 IN-GAME HUD & SAT-NAV SEARCH OVERLAY
+    ========================================================= -->
+    <div id="game-hud" class="fixed inset-0 z-20 hidden flex-col justify-between p-3 sm:p-5 pointer-events-none">
+        
+        <!-- Top HUD Bar: Search Sat-Nav + Schematic Note + Player Stats -->
+        <div class="flex flex-col md:flex-row items-stretch md:items-start justify-between gap-3">
+            
+            <!-- Left: GTA Sat-Nav Search Bar & Quick Jump Pills -->
+            <div class="relative w-full md:w-[26rem] pointer-events-auto">
+                <div class="gta-panel rounded-xl flex items-center px-3.5 py-2.5 border border-cyan-400/30 focus-within:border-pink-500 transition-colors">
+                    <svg class="w-5 h-5 text-pink-400 mr-2.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                    </svg>
+                    <input 
+                        type="text" 
+                        id="satnav-search" 
+                        placeholder="Search India or Neighbours (Nepal, Sri Lanka, Himalayas...)" 
+                        class="bg-transparent border-none outline-none text-white placeholder-slate-400 text-xs sm:text-sm w-full font-medium"
+                        autocomplete="off"
+                    />
+                    <button id="clear-search-btn" onclick="clearSearch()" class="hidden text-slate-400 hover:text-white ml-1 text-xs font-mono-tech px-1.5 py-0.5 rounded bg-white/10 cursor-pointer">
+                        ESC
+                    </button>
+                </div>
+
+                <!-- Dropdown Search Results -->
+                <div id="search-results" class="hidden mt-2 gta-panel rounded-xl max-h-72 overflow-y-auto divide-y divide-white/10 shadow-2xl">
+                    <!-- Populated dynamically -->
+                </div>
+
+                <!-- Quick Filter Pills + Schematic Map Disclaimer -->
+                <div class="flex items-center gap-1.5 mt-2 overflow-x-auto pb-1">
+                    <span class="px-2 py-1 rounded-md bg-slate-900/90 border border-white/15 text-slate-300 text-[10px] font-mono-tech whitespace-nowrap">
+                        📐 SCHEMATIC 3D MAP • NOT TO SCALE
+                    </span>
+                    <button onclick="quickFlyTo('india-core')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/40 border border-amber-400/30 text-amber-200 text-[11px] font-mono-tech whitespace-nowrap cursor-pointer">
+                        🇮🇳 India
+                    </button>
+                    <button onclick="quickFlyTo('nepal')" class="px-2.5 py-1 rounded-lg bg-pink-500/20 hover:bg-pink-500/40 border border-pink-400/30 text-pink-200 text-[11px] font-mono-tech whitespace-nowrap cursor-pointer">
+                        🏔️ Nepal
+                    </button>
+                    <button onclick="quickFlyTo('sri-lanka')" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/40 border border-cyan-400/30 text-cyan-200 text-[11px] font-mono-tech whitespace-nowrap cursor-pointer">
+                        🏝️ Sri Lanka
+                    </button>
+                    <button onclick="toggleAfghanistanNote()" class="px-2.5 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/40 border border-purple-400/30 text-purple-200 text-[11px] font-mono-tech whitespace-nowrap cursor-pointer">
+                        🧭 NW Border Note
+                    </button>
+                </div>
+
+                <!-- NCERT Afghanistan Informational Callout Banner (Toggleable) -->
+                <div id="afghanistan-note-box" class="hidden mt-2 gta-panel rounded-xl p-3 border-l-4 border-l-purple-400 text-xs text-slate-200 animate-slide-up">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-mono-tech text-[10px] uppercase tracking-wider text-purple-300 font-bold">📚 NCERT Atlas Note: Afghanistan</span>
+                        <button onclick="toggleAfghanistanNote()" class="text-slate-400 hover:text-white text-xs cursor-pointer">✕</button>
+                    </div>
+                    <p class="leading-relaxed text-[11px] text-slate-300">
+                        Some school atlases and NCERT maps also show <b class="text-white">Afghanistan</b> in India's far north-western neighbourhood (bordering Ladakh/Gilgit-Baltistan). In this mission, the <b class="text-amber-300">8 primary destinations</b> are <b class="text-pink-300">6 Land Neighbours</b> (Pakistan, China, Nepal, Bhutan, Bangladesh, Myanmar) and <b class="text-cyan-300">2 Maritime/Island Neighbours</b> (Sri Lanka, Maldives).
+                    </p>
+                </div>
+            </div>
+
+            <!-- Right: GTA Player Status, Score, Neighbours Visited & Fact Deck Button -->
+            <div class="flex items-center justify-between md:justify-end gap-2 pointer-events-auto">
+                <!-- Score & Progress -->
+                <div class="gta-panel rounded-xl px-3.5 py-2 flex items-center gap-3.5">
+                    <div>
+                        <div class="text-[10px] font-mono-tech uppercase text-slate-400">SCORE</div>
+                        <div id="hud-score" class="font-display text-2xl text-amber-300 leading-none">0 PTS</div>
+                    </div>
+                    <div class="h-7 w-px bg-white/15"></div>
+                    <div>
+                        <div class="text-[10px] font-mono-tech uppercase text-slate-400">NEIGHBOURS</div>
+                        <div class="font-display text-2xl text-cyan-300 leading-none">
+                            <span id="hud-mastered">0</span><span class="text-slate-400 text-lg">/8</span>
+                        </div>
+                    </div>
+                    <div class="h-7 w-px bg-white/15"></div>
+                    <!-- Travel Log / Fact Cards Counter Button -->
+                    <button onclick="toggleTravelLogModal()" class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 transition-colors cursor-pointer" title="View Collected Country Fact Cards">
+                        <span class="text-base">🗂️</span>
+                        <div class="text-left">
+                            <div class="text-[9px] font-mono-tech uppercase text-emerald-300 leading-none">FACT CARDS</div>
+                            <div class="font-display text-lg text-white leading-tight"><span id="hud-facts-count">0</span> COLLECTED</div>
+                        </div>
+                    </button>
+                </div>
+
+                <!-- Active Operative Badge + Switch Character Button -->
+                <button onclick="switchCharacterScreen()" title="Switch Operative" class="gta-panel hover:border-pink-400/60 rounded-xl p-2 pr-3 flex items-center gap-2 transition-all cursor-pointer">
+                    <div id="hud-char-icon" class="w-9 h-9 rounded-lg bg-gradient-to-br from-pink-500 to-amber-500 flex items-center justify-center text-lg shadow">
+                        🧭
+                    </div>
+                    <div class="text-left hidden sm:block">
+                        <div id="hud-char-name" class="text-xs font-bold text-white leading-tight">AARAV</div>
+                        <div class="text-[10px] font-mono-tech text-pink-400">OPERATIVE</div>
+                    </div>
+                </button>
+            </div>
+        </div>
+
+        <!-- Center Proximity Prompt (Appears when player drives/walks near a 3D Beacon) -->
+        <div id="proximity-prompt" class="hidden self-center pointer-events-auto animate-slide-up">
+            <div class="gta-panel px-5 py-3 rounded-2xl border border-amber-400/60 flex items-center gap-4 shadow-2xl">
+                <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400 flex items-center justify-center text-xl animate-bounce">
+                    📍
+                </div>
+                <div>
+                    <div id="proximity-type" class="text-[10px] font-mono-tech uppercase tracking-widest text-amber-300">LAND NEIGHBOUR REACHED</div>
+                    <div id="proximity-name" class="font-display text-2xl tracking-wide text-white">NEPAL</div>
+                </div>
+                <button onclick="openCurrentProximityDossier()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-pink-600 to-amber-500 font-display text-lg tracking-wider text-white shadow-lg hover:brightness-110 cursor-pointer">
+                    EXPLORE & QUIZ [E]
+                </button>
+            </div>
+        </div>
+
+        <!-- Bottom HUD: Mini-Radar / Legend + Controls Guide + Atlas Directory -->
+        <div class="flex items-end justify-between gap-4">
+            
+            <!-- Bottom-Left: GTA Sat-Nav Radar & Legend -->
+            <div class="flex items-end gap-3 pointer-events-auto">
+                <div class="gta-panel rounded-2xl p-3 border-b-2 border-b-cyan-400 w-48 sm:w-64">
+                    <div class="flex items-center justify-between text-[10px] font-mono-tech text-cyan-300 mb-1.5">
+                        <span>SAT-NAV RADAR</span>
+                        <span id="hud-coords">22.5°N 78.9°E</span>
+                    </div>
+                    <!-- Live Mini Radar Canvas -->
+                    <canvas id="radar-canvas" width="220" height="105" class="w-full h-24 rounded-lg bg-slate-950/90 border border-white/10"></canvas>
+                    <!-- Map Marker Legend -->
+                    <div class="mt-2 flex items-center justify-between text-[9px] font-mono-tech text-slate-300">
+                        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-pink-500 inline-block"></span>Land (6)</span>
+                        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-cyan-400 inline-block"></span>Island (2)</span>
+                        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>Visited</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bottom-Right: Atlas Directory, Travel Log & Mobile Touch D-Pad -->
+            <div class="flex flex-col items-end gap-2 pointer-events-auto">
+                <div class="flex items-center gap-2">
+                    <button onclick="toggleTravelLogModal()" class="gta-panel hover:border-emerald-400/60 px-3.5 py-2 rounded-xl text-xs font-mono-tech text-emerald-300 flex items-center gap-1.5 cursor-pointer">
+                        <span>📜 TRAVEL LOG</span>
+                    </button>
+                    <button onclick="toggleAllLocationsModal()" class="gta-panel hover:border-amber-400/60 px-3.5 py-2 rounded-xl text-xs font-mono-tech text-amber-300 flex items-center gap-1.5 cursor-pointer">
+                        <span>🗺️ ALL PLACES</span>
+                    </button>
+                </div>
+
+                <!-- Touch D-Pad for mobile/tablet users -->
+                <div class="grid grid-cols-3 gap-1.5 sm:hidden">
+                    <div></div>
+                    <button id="btn-up" class="dpad-btn w-11 h-11 rounded-xl flex items-center justify-center text-white font-bold">▲</button>
+                    <div></div>
+                    <button id="btn-left" class="dpad-btn w-11 h-11 rounded-xl flex items-center justify-center text-white font-bold">◀</button>
+                    <button id="btn-down" class="dpad-btn w-11 h-11 rounded-xl flex items-center justify-center text-white font-bold">▼</button>
+                    <button id="btn-right" class="dpad-btn w-11 h-11 rounded-xl flex items-center justify-center text-white font-bold">▶</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         LOCATION INTEL DOSSIER, QUIZ & POST-QUESTION FACT CARD MODAL
+    ========================================================= -->
+    <div id="dossier-modal" class="fixed inset-0 z-30 hidden items-center justify-end p-3 sm:p-6 bg-slate-950/60 backdrop-blur-sm">
+        <div class="gta-panel w-full max-w-xl max-h-[92vh] rounded-2xl overflow-hidden flex flex-col border-l-4 border-l-pink-500 animate-slide-right">
+            
+            <!-- Dossier Header -->
+            <div class="p-5 sm:p-6 bg-gradient-to-r from-pink-600/25 via-purple-900/30 to-amber-500/20 border-b border-white/15 flex items-start justify-between gap-4">
+                <div>
+                    <div class="flex flex-wrap items-center gap-2 mb-1">
+                        <span id="dossier-neighbour-type" class="px-2.5 py-0.5 rounded text-[11px] font-mono-tech uppercase tracking-wider bg-pink-500/25 text-pink-200 border border-pink-400/40">
+                            🏔️ LAND NEIGHBOUR
+                        </span>
+                        <span id="dossier-status-badge" class="px-2.5 py-0.5 rounded text-[11px] font-mono-tech uppercase tracking-wider bg-amber-500/20 text-amber-300">
+                            DESTINATION UNLOCKED
+                        </span>
+                    </div>
+                    <h2 id="dossier-title" class="font-display text-4xl sm:text-5xl tracking-wide text-white">
+                        NEPAL
+                    </h2>
+                    <p id="dossier-subtitle" class="text-xs sm:text-sm text-amber-300 font-medium">
+                        Central Himalayas • Capital: Kathmandu
+                    </p>
+                </div>
+                <button onclick="closeDossier()" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-pink-500/40 flex items-center justify-center text-white transition-colors cursor-pointer">
+                    ✕
+                </button>
+            </div>
+
+            <!-- Dossier Scrollable Body: 3 Phases (1: Learn, 2: Question, 3: Post-Question Fact Card!) -->
+            <div class="p-5 sm:p-6 overflow-y-auto flex-1 space-y-5">
+                
+                <!-- PHASE 1: LEARN ABOUT THE PLACE -->
+                <div id="dossier-learn-view" class="space-y-4">
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                        <div class="bg-white/5 rounded-xl p-3 border border-white/10">
+                            <div class="text-[10px] font-mono-tech text-slate-400 uppercase">CAPITAL / HUB</div>
+                            <div id="fact-capital" class="text-xs sm:text-sm font-bold text-white mt-0.5">Kathmandu</div>
+                        </div>
+                        <div class="bg-white/5 rounded-xl p-3 border border-white/10">
+                            <div class="text-[10px] font-mono-tech text-slate-400 uppercase">BORDER / SEA LINK</div>
+                            <div id="fact-terrain" class="text-xs sm:text-sm font-bold text-cyan-300 mt-0.5">Himalayas</div>
+                        </div>
+                        <div class="bg-white/5 rounded-xl p-3 border border-white/10 col-span-2 sm:col-span-1">
+                            <div class="text-[10px] font-mono-tech text-slate-400 uppercase">DIRECTION</div>
+                            <div id="fact-direction" class="text-xs sm:text-sm font-bold text-amber-300 mt-0.5">North of India</div>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-900/75 rounded-xl p-4 border border-white/10 space-y-2">
+                        <div class="text-xs font-mono-tech uppercase tracking-wider text-pink-400">
+                            📡 GEOGRAPHY RECONNAISSANCE BRIEFING
+                        </div>
+                        <p id="dossier-description" class="text-slate-200 text-sm leading-relaxed">
+                            Overview text.
+                        </p>
+                    </div>
+
+                    <div class="space-y-2">
+                        <div class="text-xs font-mono-tech uppercase tracking-wider text-cyan-300">
+                            REGIONAL CONNECTIONS & FEATURES
+                        </div>
+                        <ul id="dossier-highlights" class="space-y-2 text-xs sm:text-sm text-slate-300">
+                            <!-- Populated dynamically -->
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- PHASE 2: INTERACTIVE GRADE 7 GEOGRAPHY QUESTION -->
+                <div id="dossier-quiz-view" class="hidden space-y-4">
+                    <div class="flex items-center justify-between">
+                        <span id="quiz-progress-label" class="text-xs font-mono-tech uppercase tracking-widest text-amber-300">
+                            GEOGRAPHY CHALLENGE
+                        </span>
+                        <span class="text-xs font-mono-tech text-emerald-300">+10 PTS & FACT CARD</span>
+                    </div>
+
+                    <div class="bg-slate-900/90 rounded-xl p-4 border border-pink-500/35">
+                        <h3 id="quiz-question-text" class="text-base sm:text-lg font-bold text-white leading-snug">
+                            Which mountain range is associated with Nepal?
+                        </h3>
+                    </div>
+
+                    <div id="quiz-options-container" class="space-y-2.5">
+                        <!-- Answer Buttons Populated Dynamically -->
+                    </div>
+
+                    <div id="quiz-feedback-box" class="hidden rounded-xl p-3.5 text-xs sm:text-sm font-medium border">
+                        <!-- Feedback message -->
+                    </div>
+                </div>
+
+                <!-- PHASE 3: POST-QUESTION GEOGRAPHY FACT CARD (Unlocked right after answering!) -->
+                <div id="dossier-factcard-view" class="hidden space-y-4 animate-fact-reveal">
+                    <div class="rounded-2xl p-5 bg-gradient-to-br from-emerald-950/90 via-slate-900/95 to-cyan-950/90 border-2 border-emerald-400/60 shadow-2xl space-y-4">
+                        <div class="flex items-center justify-between border-b border-emerald-400/25 pb-3">
+                            <div>
+                                <div class="text-[10px] font-mono-tech uppercase tracking-widest text-emerald-300">
+                                    🃏 COUNTRY FACT CARD UNLOCKED!
+                                </div>
+                                <h3 id="factcard-country-title" class="font-display text-3xl text-white tracking-wide mt-0.5">
+                                    NEPAL • FACT FILE
+                                </h3>
+                            </div>
+                            <div class="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-mono-tech text-xs font-bold">
+                                +10 PTS
+                            </div>
+                        </div>
+
+                        <!-- Key Classification Badge -->
+                        <div class="grid grid-cols-2 gap-2.5 text-xs">
+                            <div class="bg-black/35 rounded-xl p-3 border border-white/10">
+                                <span class="text-[10px] font-mono-tech text-slate-400 block">CLASSIFICATION</span>
+                                <span id="factcard-classification" class="font-bold text-pink-300">Land Neighbour</span>
+                            </div>
+                            <div class="bg-black/35 rounded-xl p-3 border border-white/10">
+                                <span class="text-[10px] font-mono-tech text-slate-400 block">GEOGRAPHIC LINK</span>
+                                <span id="factcard-geolink" class="font-bold text-cyan-300">Himalayan Range</span>
+                            </div>
+                        </div>
+
+                        <!-- 3 Detailed Post-Question Facts -->
+                        <div class="space-y-2.5">
+                            <div class="text-xs font-mono-tech uppercase tracking-wider text-amber-300">
+                                📌 DID YOU KNOW? (COLLECTED FOR YOUR TRAVEL LOG)
+                            </div>
+                            <div id="factcard-facts-list" class="space-y-2 text-xs sm:text-sm text-slate-100">
+                                <!-- Populated with 3 rich facts after answering -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Dossier Footer Actions -->
+            <div class="p-4 sm:p-5 bg-slate-950/85 border-t border-white/10 flex items-center justify-between gap-3">
+                <button id="dossier-back-learn-btn" onclick="switchToLearnView()" class="hidden px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-mono-tech text-slate-200 cursor-pointer">
+                    ← REVIEW INTEL
+                </button>
+
+                <button id="dossier-start-quiz-btn" onclick="startLocationQuiz()" class="w-full py-3 px-5 rounded-xl font-display text-2xl tracking-wider text-white bg-gradient-to-r from-pink-600 to-amber-500 hover:brightness-110 transition-all gta-glow-pink flex items-center justify-center gap-2 cursor-pointer">
+                    <span>ANSWER QUESTION TO UNLOCK FACT CARD</span>
+                    <span>⚡</span>
+                </button>
+
+                <button id="dossier-continue-btn" onclick="completeFactCardAndClose()" class="hidden w-full py-3 px-5 rounded-xl font-display text-2xl tracking-wider text-white bg-gradient-to-r from-emerald-500 to-cyan-600 hover:brightness-110 transition-all gta-glow-emerald cursor-pointer">
+                    SAVE FACT CARD & CONTINUE EXPLORING →
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         TRAVEL LOG / COLLECTED FACT CARDS MODAL
+    ========================================================= -->
+    <div id="travellog-modal" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md">
+        <div class="gta-panel w-full max-w-4xl max-h-[88vh] rounded-2xl overflow-hidden flex flex-col border border-emerald-400/40">
+            <div class="p-5 border-b border-white/15 flex items-center justify-between bg-emerald-950/30">
+                <div>
+                    <div class="text-xs font-mono-tech text-emerald-300 uppercase tracking-widest">Explorer's Field Journal</div>
+                    <h2 class="font-display text-3xl sm:text-4xl text-white">COLLECTED COUNTRY FACT CARDS</h2>
+                </div>
+                <button onclick="toggleTravelLogModal()" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-pink-500/40 flex items-center justify-center text-white cursor-pointer">✕</button>
+            </div>
+            <div id="travellog-grid" class="p-5 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Populated dynamically with unlocked Fact Cards -->
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         ATLAS DIRECTORY MODAL (ALL PLACES IN THE PRESENTATION & INDIA)
+    ========================================================= -->
+    <div id="atlas-modal" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md">
+        <div class="gta-panel w-full max-w-4xl max-h-[88vh] rounded-2xl overflow-hidden flex flex-col border border-amber-400/30">
+            <div class="p-5 border-b border-white/15 flex items-center justify-between">
+                <div>
+                    <div class="text-xs font-mono-tech text-amber-300 uppercase tracking-widest">South Asia Sat-Nav Directory</div>
+                    <h2 class="font-display text-3xl sm:text-4xl text-white">INDIA'S NEIGHBOURS & KEY REGIONS</h2>
+                </div>
+                <button onclick="toggleAllLocationsModal()" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-pink-500/40 flex items-center justify-center text-white cursor-pointer">✕</button>
+            </div>
+            <div id="atlas-grid" class="p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <!-- Populated dynamically -->
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         MISSION COMPLETE SCREEN (ALL 8 NEIGHBOURS EXPLORED!)
+    ========================================================= -->
+    <div id="mission-passed-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
+        <div class="gta-panel max-w-xl w-full rounded-3xl p-6 sm:p-8 text-center border-2 border-amber-400/60 animate-slide-up">
+            <div class="text-xs font-mono-tech uppercase tracking-[0.25em] text-pink-400 mb-1">Grade 7 Social Science + ICT Mission</div>
+            <h1 class="font-display text-5xl sm:text-7xl text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-pink-400 drop-shadow">
+                MISSION COMPLETE!
+            </h1>
+            <p class="text-slate-300 text-sm mt-2 mb-5">
+                Congratulations, Explorer! You are now a certified <b class="text-amber-300">Neighbourhood Navigator</b>. You visited all 6 Land Neighbours and 2 Island Neighbours of India and collected their Geography Fact Cards!
+            </p>
+            <div class="grid grid-cols-3 gap-2.5 mb-6">
+                <div class="bg-white/5 rounded-2xl p-3 border border-white/10">
+                    <div class="text-[10px] font-mono-tech text-slate-400">FINAL SCORE</div>
+                    <div id="final-score-display" class="font-display text-3xl sm:text-4xl text-amber-300 mt-1">80 PTS</div>
+                </div>
+                <div class="bg-white/5 rounded-2xl p-3 border border-white/10">
+                    <div class="text-[10px] font-mono-tech text-slate-400">NEIGHBOURS</div>
+                    <div class="font-display text-3xl sm:text-4xl text-cyan-300 mt-1">8 / 8</div>
+                </div>
+                <div class="bg-white/5 rounded-2xl p-3 border border-white/10">
+                    <div class="text-[10px] font-mono-tech text-slate-400">FACT CARDS</div>
+                    <div id="final-facts-display" class="font-display text-3xl sm:text-4xl text-emerald-300 mt-1">8 CARDS</div>
+                </div>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button onclick="openTravelLogFromWin()" class="flex-1 py-3 px-4 rounded-xl font-display text-xl tracking-wider bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer">
+                    VIEW FACT DECK 🗂️
+                </button>
+                <button onclick="continueFreeRoam()" class="flex-1 py-3 px-4 rounded-xl font-display text-xl tracking-wider bg-gradient-to-r from-pink-600 to-amber-500 text-white cursor-pointer">
+                    FREE ROAM INDIA
+                </button>
+                <button onclick="resetGame()" class="py-3 px-4 rounded-xl font-display text-xl tracking-wider bg-white/10 hover:bg-white/20 text-white cursor-pointer">
+                    PLAY AGAIN
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. PROCEDURAL SOUND SYNTHESIZER (WEB AUDIO API - NO EXTERNAL URLS)
+        // =========================================================================
+        class SoundFX {
+            constructor() {
+                this.ctx = null;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+            }
+            playTone(freq, type = 'sine', duration = 0.15, vol = 0.12, delay = 0) {
+                try {
+                    this.init();
+                    if (!this.ctx) return;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime + delay);
+                    gain.gain.setValueAtTime(vol, this.ctx.currentTime + delay);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + delay + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(this.ctx.currentTime + delay);
+                    osc.stop(this.ctx.currentTime + delay + duration);
+                } catch (e) {}
+            }
+            select() {
+                this.playTone(520, 'triangle', 0.12, 0.12, 0);
+                this.playTone(780, 'sine', 0.18, 0.1, 0.06);
+            }
+            enterWorld() {
+                this.playTone(220, 'sawtooth', 0.35, 0.12, 0);
+                this.playTone(330, 'triangle', 0.4, 0.12, 0.1);
+                this.playTone(440, 'sine', 0.55, 0.15, 0.22);
+            }
+            success() {
+                this.playTone(587.33, 'triangle', 0.14, 0.14, 0);
+                this.playTone(880, 'triangle', 0.28, 0.15, 0.1);
+            }
+            error() {
+                this.playTone(190, 'sawtooth', 0.22, 0.12, 0);
+                this.playTone(150, 'sawtooth', 0.28, 0.12, 0.12);
+            }
+            missionPassed() {
+                const notes = [440, 554.37, 659.25, 880];
+                notes.forEach((n, i) => this.playTone(n, 'triangle', 0.35, 0.15, i * 0.12));
+            }
+        }
+        const sfx = new SoundFX();
+
+        // =========================================================================
+        // 2. GAME DATA: CHARACTERS, 8 REQUIRED NEIGHBOURS (PDF) & INDIAN REGIONS
+        // =========================================================================
+        const characters = [
+            {
+                id: 'aarav',
+                name: 'AARAV SHARMA',
+                shortName: 'AARAV',
+                role: 'Field Geographer',
+                icon: '🧭',
+                accentColor: 0xff2a85,
+                jacketColor: 0x1e293b,
+                shirtColor: 0xff2a85,
+                skinColor: 0xc68642,
+                hairColor: 0x111827,
+                stats: { nav: 94, intel: 90, speed: 84 },
+                bio: 'Veteran Himalayan surveyor equipped with satellite elevation lidar and rapid border-intel decryption.'
+            },
+            {
+                id: 'maya',
+                name: 'MAYA RAO',
+                shortName: 'MAYA',
+                role: 'Aero-Recon Pilot',
+                icon: '🚁',
+                accentColor: 0x00f0ff,
+                jacketColor: 0x0f172a,
+                shirtColor: 0x00f0ff,
+                skinColor: 0xd99b66,
+                hairColor: 0x271710,
+                stats: { nav: 88, intel: 92, speed: 96 },
+                bio: 'High-speed coastal and monsoon reconnaissance specialist. Excels in rapid navigation across islands and river deltas.'
+            },
+            {
+                id: 'kabir',
+                name: 'KABIR VERMA',
+                shortName: 'KABIR',
+                role: 'Marine & Border Cartographer',
+                icon: '🛰️',
+                accentColor: 0xff9d00,
+                jacketColor: 0x291d18,
+                shirtColor: 0xff9d00,
+                skinColor: 0xb5733c,
+                hairColor: 0x090d16,
+                stats: { nav: 91, intel: 95, speed: 82 },
+                bio: 'Expert in Indian Ocean archipelagos, Sundarbans mangrove networks, and South Asian geopolitical boundaries.'
+            }
+        ];
+
+        // Covers all 8 places in the Grade 7 Student Project Guide (6 Land + 2 Maritime/Island)
+        // Plus key Indian geographical landmarks for 3D exploration & search!
+        const locations = [
+            // --- 6 LAND NEIGHBOURS (Slide 7) ---
+            {
+                id: 'pakistan',
+                name: 'Pakistan',
+                isNeighbour: true,
+                neighbourType: 'LAND NEIGHBOUR',
+                capital: 'Islamabad',
+                terrain: 'Indus Basin & Thar Border',
+                direction: 'West / North-West of India',
+                x: -26, z: -18,
+                color: 0xff2a85,
+                description: 'Located to the west and north-west of India, Pakistan shares a long land border with Gujarat, Rajasthan, Punjab, and Jammu & Kashmir / Ladakh.',
+                highlights: [
+                    'Shares the Thar Desert along Rajasthan and the Rann of Kutch in Gujarat.',
+                    'Connected historically and geographically by the Indus River system.',
+                    'Borders the Arabian Sea to its south.'
+                ],
+                question: 'Which country lies to the west of India?',
+                options: ['Pakistan', 'Nepal', 'Bangladesh'],
+                answer: 0,
+                hint: 'Look towards India’s western border along Rajasthan and Gujarat.',
+                postFacts: [
+                    'Land Neighbour: Pakistan shares a 3,323 km land boundary with India across four Indian states/UTs.',
+                    'Shared River System: The Indus River and its five tributaries (Jhelum, Chenab, Ravi, Beas, Sutlej) flow across northern India and Pakistan.',
+                    'Diverse Relief: Ranges from the towering Karakoram mountains in the north to the arid Thar Desert and Indus delta in the south.'
+                ]
+            },
+            {
+                id: 'china',
+                name: 'China',
+                isNeighbour: true,
+                neighbourType: 'LAND NEIGHBOUR',
+                capital: 'Beijing',
+                terrain: 'Himalayas & Tibetan Plateau',
+                direction: 'North / North-East of India',
+                x: 8, z: -38,
+                color: 0xff2a85,
+                description: 'Located across India’s northern frontier beyond the Himalayan mountain wall and the Tibetan Plateau, China borders Ladakh, Himachal Pradesh, Uttarakhand, Sikkim, and Arunachal Pradesh.',
+                highlights: [
+                    'Separated from mainland India by the snow-capped Himalayas.',
+                    'The high-altitude Tibetan Plateau lies just north of the Himalayan range.',
+                    'Source of major trans-boundary rivers like the Brahmaputra and Sutlej.'
+                ],
+                question: 'Which mountain range forms a major natural boundary between India and China?',
+                options: ['Aravallis', 'Himalayas', 'Western Ghats'],
+                answer: 1,
+                hint: 'It is the world’s highest mountain range.',
+                postFacts: [
+                    'Natural Barrier: The Himalayas act as a massive climatic and physical wall between India and China.',
+                    'Trans-Boundary Rivers: The Brahmaputra rises in Tibet (where it is called Yarlung Tsangpo) before entering Arunachal Pradesh and Assam.',
+                    'Highland Frontier: India’s northern border with China spans high mountain passes such as Nathu La in Sikkim and Lipulekh in Uttarakhand.'
+                ]
+            },
+            {
+                id: 'nepal',
+                name: 'Nepal',
+                isNeighbour: true,
+                neighbourType: 'LAND NEIGHBOUR',
+                capital: 'Kathmandu',
+                terrain: 'Central Himalayas',
+                direction: 'North of India',
+                x: 2, z: -21,
+                color: 0xff2a85,
+                description: 'Nestled along the central Himalayas to the north of India, Nepal is a landlocked mountain country bordering Uttarakhand, Uttar Pradesh, Bihar, West Bengal, and Sikkim.',
+                highlights: [
+                    'Landlocked Himalayan country between India and China.',
+                    'Home to Mount Everest (Sagarmatha), the highest peak in the world.',
+                    'Rivers from Nepal flow southward into India’s fertile Ganga plain.'
+                ],
+                question: 'Which mountain range is associated with Nepal?',
+                options: ['Aravallis', 'Himalayas', 'Deccan Plateau'],
+                answer: 1,
+                hint: 'Mount Everest is part of this towering range.',
+                postFacts: [
+                    'Roof of the World: Nepal contains 8 of the world’s 10 highest peaks, including Mount Everest (8,848.86 m).',
+                    'Landlocked Geography: Nepal has no coastline and relies on close transit and trade links through neighbouring Indian ports.',
+                    'Shared Rivers: Major tributaries of the Ganga—including the Kosi, Gandak, and Ghaghara—flow from Nepal into northern India.'
+                ]
+            },
+            {
+                id: 'bhutan',
+                name: 'Bhutan',
+                isNeighbour: true,
+                neighbourType: 'LAND NEIGHBOUR',
+                capital: 'Thimphu',
+                terrain: 'Eastern Himalayas',
+                direction: 'North-East of India',
+                x: 19, z: -20,
+                color: 0xff2a85,
+                description: 'Known as the "Land of the Thunder Dragon", Bhutan is a peaceful landlocked kingdom situated in the Eastern Himalayas, bordered by Sikkim, West Bengal, Assam, and Arunachal Pradesh.',
+                highlights: [
+                    'Located in the Eastern Himalayas to the north-east of India.',
+                    'Surrounded by steep forested mountains and fast-flowing Himalayan rivers.',
+                    'Shares close environmental and hydroelectric partnerships with India.'
+                ],
+                question: 'Bhutan is located in which mountain region?',
+                options: ['Eastern Himalayas', 'Western Ghats', 'Aravallis'],
+                answer: 0,
+                hint: 'Bhutan lies in the eastern part of the Himalayas near Sikkim and Assam.',
+                postFacts: [
+                    'Eastern Himalayas: Bhutan sits entirely within the Eastern Himalayan range and shares borders with four Indian states.',
+                    'Forest Conservation: Over 70% of Bhutan is covered in lush forests, making it one of the world’s first carbon-negative countries.',
+                    'River Links: Mountain rivers like the Manas and Sankosh flow southward from Bhutan into the Brahmaputra valley in Assam.'
+                ]
+            },
+            {
+                id: 'bangladesh',
+                name: 'Bangladesh',
+                isNeighbour: true,
+                neighbourType: 'LAND NEIGHBOUR',
+                capital: 'Dhaka',
+                terrain: 'Ganga-Brahmaputra Delta',
+                direction: 'East of India',
+                x: 21, z: -8,
+                color: 0xff2a85,
+                description: 'Surrounded on three sides by India and opening onto the Bay of Bengal in the south, Bangladesh lies on the fertile delta formed by the Ganga and Brahmaputra rivers.',
+                highlights: [
+                    'Shares India’s longest international land boundary (4,096 km).',
+                    'Co-hosts the Sundarbans, the world’s largest mangrove forest.',
+                    'Rich alluvial plains crisscrossed by hundreds of rivers.'
+                ],
+                question: 'Which mangrove forest is shared by India and Bangladesh?',
+                options: ['Gir Forest', 'Sundarbans', 'Jim Corbett'],
+                answer: 1,
+                hint: 'It is famous for its mangrove trees and Royal Bengal Tigers.',
+                postFacts: [
+                    'World’s Largest Delta: Bangladesh sits on the Ganga-Brahmaputra delta, the largest river delta on Earth.',
+                    'The Sundarbans: Named after the Sundari mangrove trees, this UNESCO World Heritage wetland is shared between West Bengal (India) and Bangladesh.',
+                    'Longest Border: India shares its longest land border with Bangladesh, surrounded by West Bengal, Assam, Meghalaya, Tripura, and Mizoram.'
+                ]
+            },
+            {
+                id: 'myanmar',
+                name: 'Myanmar',
+                isNeighbour: true,
+                neighbourType: 'LAND NEIGHBOUR',
+                capital: 'Naypyidaw',
+                terrain: 'Purvanchal & Arakan Hills',
+                direction: 'East of India',
+                x: 34, z: -4,
+                color: 0xff2a85,
+                description: 'Located to the east of India’s mainland, Myanmar borders four north-eastern Indian states—Arunachal Pradesh, Nagaland, Manipur, and Mizoram—serving as India’s land bridge to Southeast Asia.',
+                highlights: [
+                    'Lies to the east of India’s north-eastern states.',
+                    'Separated from India by the forested Patkai, Naga, and Lushai (Purvanchal) hill ranges.',
+                    'Has a long coastline along the Bay of Bengal and Andaman Sea.'
+                ],
+                question: 'In which direction is Myanmar located from India’s mainland?',
+                options: ['West', 'North', 'East'],
+                answer: 2,
+                hint: 'Myanmar is located towards India’s eastern side.',
+                postFacts: [
+                    'Gateway to Southeast Asia: Myanmar is India’s easternmost land neighbour, linking South Asia with Southeast Asia.',
+                    'Eastern Hill Ranges: Dense forested mountains of the Purvanchal range form the natural border between Northeast India and Myanmar.',
+                    'Maritime Proximity: Myanmar’s southern islands lie close to India’s Andaman and Nicobar Islands in the Bay of Bengal.'
+                ]
+            },
+
+            // --- 2 MARITIME / ISLAND NEIGHBOURS (Slide 7) ---
+            {
+                id: 'sri-lanka',
+                name: 'Sri Lanka',
+                isNeighbour: true,
+                neighbourType: 'MARITIME / ISLAND NEIGHBOUR',
+                capital: 'Sri Jayawardenepura Kotte',
+                terrain: 'Island in Indian Ocean',
+                direction: 'South of India',
+                x: 2, z: 34,
+                color: 0x00f0ff,
+                description: 'Located across the sea to the south-east of India’s peninsular tip, Sri Lanka is an island country surrounded by the Indian Ocean and separated from Tamil Nadu by the Palk Strait.',
+                highlights: [
+                    'Maritime / Island neighbour—does not share a land border with India.',
+                    'Separated from India by the narrow Palk Strait and Gulf of Mannar.',
+                    'Known for lush central hills, tea plantations, and tropical coastlines.'
+                ],
+                question: 'What type of country is Sri Lanka?',
+                options: ['Landlocked country', 'Island country', 'Desert country'],
+                answer: 1,
+                hint: 'Sri Lanka is surrounded by the sea.',
+                postFacts: [
+                    'Island Neighbour: Sri Lanka is completely surrounded by ocean water and lies just south-east of Tamil Nadu across the sea.',
+                    'Palk Strait Connection: Only a narrow stretch of water—the Palk Strait and Adam’s Bridge (Rama Setu)—separates India from Sri Lanka.',
+                    'Pearl of the Indian Ocean: Its strategic position along Indian Ocean sea routes has connected Indian and Sri Lankan trade for millennia.'
+                ]
+            },
+            {
+                id: 'maldives',
+                name: 'Maldives',
+                isNeighbour: true,
+                neighbourType: 'MARITIME / ISLAND NEIGHBOUR',
+                capital: 'Malé',
+                terrain: 'Coral Atolls in Indian Ocean',
+                direction: 'South-West of India',
+                x: -16, z: 42,
+                color: 0x00f0ff,
+                description: 'Situated in the Indian Ocean to the south-west of India and south of the Lakshadweep Islands, the Maldives is a maritime island nation composed of coral atolls.',
+                highlights: [
+                    'Maritime / Island nation made of over 1,000 small coral islands.',
+                    'Lies south-west of India’s Malabar Coast and Lakshadweep archipelago.',
+                    'Surrounded entirely by the warm waters of the Indian Ocean.'
+                ],
+                question: 'What is the geographical nature of the Maldives?',
+                options: ['Island nation', 'Mountain nation', 'Landlocked nation'],
+                answer: 0,
+                hint: 'The Maldives consists of islands in the Indian Ocean.',
+                postFacts: [
+                    'Coral Atoll Archipelago: The Maldives consists of 26 ring-shaped coral atolls spread across the Indian Ocean south-west of India.',
+                    'Closest Neighbour to Lakshadweep: The northernmost atolls of the Maldives lie just south of India’s Minicoy Island (Lakshadweep).',
+                    'Oceanic Climate: With an average elevation of just 1.5 meters above sea level, it is the lowest-lying island nation in the world.'
+                ]
+            },
+
+            // --- BONUS INDIA REGIONS FOR 3D EXPLORATION & SEARCH ---
+            {
+                id: 'india-core',
+                name: 'India (Mainland & New Delhi)',
+                isNeighbour: false,
+                neighbourType: 'HOME BASE • INDIA',
+                capital: 'New Delhi',
+                terrain: 'Peninsula, Plains & Himalayas',
+                direction: 'Center of South Asia',
+                x: -5, z: -15,
+                color: 0xfacc15,
+                description: 'Your starting home base! India occupies the major part of the South Asian subcontinent, bordered by the Himalayas in the north, the Arabian Sea in the west, the Bay of Bengal in the east, and the Indian Ocean in the south.',
+                highlights: [
+                    '7th largest country in the world by area.',
+                    'Shares land borders with 6 immediate neighbours in our map (plus Afghanistan in the far NW).',
+                    'Flanked by two island neighbours—Sri Lanka and Maldives—in the Indian Ocean.'
+                ],
+                question: 'Which three major water bodies surround the Indian peninsula?',
+                options: ['Arabian Sea, Bay of Bengal & Indian Ocean', 'Red Sea, Caspian Sea & Pacific Ocean', 'Mediterranean Sea, Atlantic & Arctic Ocean'],
+                answer: 0,
+                hint: 'Look to the west, east, and south of southern India.',
+                postFacts: [
+                    'Peninsular Geography: Southern India is a peninsula surrounded by the Arabian Sea (west), Bay of Bengal (east), and Indian Ocean (south).',
+                    'Two Island Groups: India also includes the Lakshadweep Islands in the Arabian Sea and the Andaman & Nicobar Islands in the Bay of Bengal.',
+                    'Strategic Hub: India’s central location at the head of the Indian Ocean connects it closely with all its South Asian neighbours.'
+                ]
+            }
+        ];
+
+        // =========================================================================
+        // 3. GAME STATE
+        // =========================================================================
+        let gameState = {
+            mode: 'CHARACTER_SELECT', // 'CHARACTER_SELECT' | 'EXPLORE'
+            selectedCharIndex: 0,
+            score: 0,
+            masteredIds: new Set(),
+            activeLocation: null,
+            proximityLocation: null,
+            answeredCurrent: false,
+            cameraFlyTarget: null,
+            cameraLookTarget: null
+        };
+
+        // =========================================================================
+        // 4. THREE.JS 3D REALISTIC ENGINE SETUP
+        // =========================================================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+
+        // GTA 6 Golden Hour / Vice Sunset Atmospheric Fog
+        scene.fog = new THREE.FogExp2(0x1b1438, 0.0068);
+
+        const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 600);
+        camera.position.set(0, 4.2, 11.5);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.18;
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.maxPolarAngle = Math.PI * 0.46;
+        controls.minDistance = 12;
+        controls.maxDistance = 135;
+        controls.enabled = false;
+
+        // --- PROCEDURAL TEXTURES (Zero external image URLs) ---
+        function createTerrainTexture() {
+            const c = document.createElement('canvas');
+            c.width = 512; c.height = 512;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#2d4c2b';
+            ctx.fillRect(0, 0, 512, 512);
+            for (let i = 0; i < 9000; i++) {
+                const x = Math.random() * 512;
+                const y = Math.random() * 512;
+                const r = Math.random() * 3 + 0.5;
+                const tones = ['#365933', '#233d22', '#4a6b3b', '#6b5b3e', '#2b472b'];
+                ctx.fillStyle = tones[Math.floor(Math.random() * tones.length)];
+                ctx.globalAlpha = 0.25;
+                ctx.beginPath();
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(6, 6);
+            return tex;
+        }
+
+        function createWaterNormalTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256; c.height = 256;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#8080ff';
+            ctx.fillRect(0, 0, 256, 256);
+            for (let i = 0; i < 2500; i++) {
+                const x = Math.random() * 256;
+                const y = Math.random() * 256;
+                const g = 115 + Math.floor(Math.random() * 26);
+                const r = 115 + Math.floor(Math.random() * 26);
+                ctx.fillStyle = `rgb(${r},${g},255)`;
+                ctx.fillRect(x, y, 4, 2);
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(24, 24);
+            return tex;
+        }
+
+        const terrainTex = createTerrainTexture();
+        const waterBumpTex = createWaterNormalTexture();
+
+        // --- GTA 6 SKY DOME ---
+        const skyGeo = new THREE.SphereGeometry(280, 32, 24);
+        const skyMat = new THREE.ShaderMaterial({
+            side: THREE.BackSide,
+            depthWrite: false,
+            uniforms: {
+                topColor: { value: new THREE.Color(0x090b1e) },
+                midColor: { value: new THREE.Color(0x3a1859) },
+                horizonColor: { value: new THREE.Color(0xff5e62) },
+                sunGlowColor: { value: new THREE.Color(0xffb347) }
+            },
+            vertexShader: `
+                varying vec3 vWorldPosition;
+                void main() {
+                    vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+                    vWorldPosition = worldPosition.xyz;
+                    gl_Position = projectionMatrix * viewMatrix * worldPosition;
+                }
+            `,
+            fragmentShader: `
+                uniform vec3 topColor;
+                uniform vec3 midColor;
+                uniform vec3 horizonColor;
+                uniform vec3 sunGlowColor;
+                varying vec3 vWorldPosition;
+                void main() {
+                    float h = normalize(vWorldPosition).y;
+                    vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.25, max(h, 0.0)));
+                    col = mix(col, topColor, smoothstep(0.22, 0.75, max(h, 0.0)));
+                    float sunDir = max(dot(normalize(vWorldPosition), normalize(vec3(-0.6, 0.16, -0.78))), 0.0);
+                    col += sunGlowColor * pow(sunDir, 10.0) * 0.65;
+                    gl_FragColor = vec4(col, 1.0);
+                }
+            `
+        });
+        scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+        const sunDisc = new THREE.Mesh(
+            new THREE.CircleGeometry(24, 32),
+            new THREE.MeshBasicMaterial({ color: 0xffb84d, transparent: true, opacity: 0.85 })
+        );
+        sunDisc.position.set(-135, 34, -175);
+        sunDisc.lookAt(0, 0, 0);
+        scene.add(sunDisc);
+
+        // --- CINEMATIC LIGHTING ---
+        scene.add(new THREE.HemisphereLight(0xff8ec7, 0x102038, 0.95));
+
+        const sunLight = new THREE.DirectionalLight(0xffb469, 1.95);
+        sunLight.position.set(-75, 55, -65);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 2048;
+        sunLight.shadow.mapSize.height = 2048;
+        sunLight.shadow.camera.near = 10;
+        sunLight.shadow.camera.far = 220;
+        const d = 75;
+        sunLight.shadow.camera.left = -d;
+        sunLight.shadow.camera.right = d;
+        sunLight.shadow.camera.top = d;
+        sunLight.shadow.camera.bottom = -d;
+        sunLight.shadow.bias = -0.0005;
+        scene.add(sunLight);
+
+        const pinkRimLight = new THREE.PointLight(0xff2a85, 2.2, 130);
+        pinkRimLight.position.set(45, 25, 45);
+        scene.add(pinkRimLight);
+
+        const cyanRimLight = new THREE.PointLight(0x00f0ff, 1.6, 130);
+        cyanRimLight.position.set(-50, 22, 40);
+        scene.add(cyanRimLight);
+
+        // =========================================================================
+        // 5. REALISTIC 3D OCEAN & SOUTH ASIA RELIEF TERRAIN
+        // =========================================================================
+        const worldGroup = new THREE.Group();
+        scene.add(worldGroup);
+
+        const oceanGeo = new THREE.PlaneGeometry(420, 420, 96, 96);
+        oceanGeo.rotateX(-Math.PI / 2);
+        const oceanMat = new THREE.MeshStandardMaterial({
+            color: 0x062c49,
+            emissive: 0x031526,
+            roughness: 0.18,
+            metalness: 0.82,
+            bumpMap: waterBumpTex,
+            bumpScale: 0.35
+        });
+        const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
+        oceanMesh.receiveShadow = true;
+        worldGroup.add(oceanMesh);
+
+        function buildExtrudedLand(points2D, depth, colorHex, yOffset = 0.05, roughness = 0.72) {
+            const shape = new THREE.Shape();
+            points2D.forEach((pt, idx) => {
+                if (idx === 0) shape.moveTo(pt[0], -pt[1]);
+                else shape.lineTo(pt[0], -pt[1]);
+            });
+            shape.closePath();
+
+            const extrudeSettings = {
+                depth: depth,
+                bevelEnabled: true,
+                bevelSegments: 3,
+                steps: 1,
+                bevelSize: 0.55,
+                bevelThickness: 0.45
+            };
+
+            const geo = new THREE.ExtrudeGeometry(shape, extrudeSettings);
+            geo.rotateX(-Math.PI / 2);
+
+            const mat = new THREE.MeshStandardMaterial({
+                color: colorHex,
+                map: terrainTex,
+                roughness: roughness,
+                metalness: 0.08
+            });
+
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.y = yOffset;
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            worldGroup.add(mesh);
+            return mesh;
+        }
+
+        // 3D Relief Map of India
+        const indiaOutline = [
+            [-11, -37], [-4, -39], [1, -33], [2, -23], [14, -22], [16, -24],
+            [18, -21], [23, -21], [32, -25], [30, -14], [26, -10], [23, -13],
+            [17, -12], [15, -3], [9, 5], [3, 15], [-2, 26], [-7, 18],
+            [-12, 7], [-15, -2], [-22, -4], [-19, -9], [-23, -12], [-17, -18],
+            [-13, -27], [-14, -33]
+        ];
+        buildExtrudedLand(indiaOutline, 1.35, 0x3f6b36, 0.05, 0.75);
+
+        // Deccan Plateau & Thar Desert Relief inside India
+        buildExtrudedLand([[-11, 0], [5, 0], [3, 12], [-2, 20], [-8, 12]], 0.95, 0x5c6938, 1.35, 0.8);
+        buildExtrudedLand([[-20, -11], [-14, -17], [-11, -11], [-16, -6]], 0.55, 0xc79c54, 1.32, 0.88);
+
+        // 6 Land Neighbours in 3D Relief
+        buildExtrudedLand([[-36, -12], [-25, -28], [-15, -34], [-13, -27], [-17, -18], [-23, -12], [-27, -9]], 1.15, 0x6e6544, 0.05); // Pakistan
+        buildExtrudedLand([[-15, -39], [38, -42], [44, -24], [32, -25], [23, -21], [14, -22], [1, -33], [-4, -39]], 2.2, 0x575366, 0.05); // China
+        buildExtrudedLand([[1, -24], [14, -23], [14, -19], [1, -20]], 1.75, 0x4b6e58, 0.1); // Nepal
+        buildExtrudedLand([[17, -22], [23, -22], [23, -18.5], [17, -18.5]], 1.7, 0x3b6e52, 0.1); // Bhutan
+        buildExtrudedLand([[16, -12], [23, -12], [24, -4], [17, -4]], 0.85, 0x2f7048, 0.05); // Bangladesh
+        buildExtrudedLand([[24, -12], [32, -24], [43, -18], [40, 8], [33, 6], [28, -4]], 1.25, 0x3d633a, 0.05); // Myanmar
+
+        // 2 Maritime / Island Neighbours (Surrounded by sea, clearly separate from mainland!)
+        buildExtrudedLand([[0, 29], [4, 31], [5, 38], [0, 39], [-1, 33]], 1.15, 0x347543, 0.05); // Sri Lanka
+
+        const atollCoords = [[-16, 38], [-15, 41], [-17, 43], [-15, 45.5], [-16.5, 48]]; // Maldives Atolls
+        atollCoords.forEach(([ax, az]) => {
+            const atoll = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.9, 1.4, 0.65, 16),
+                new THREE.MeshStandardMaterial({ color: 0x399e77, roughness: 0.5 })
+            );
+            atoll.position.set(ax, 0.25, az);
+            atoll.receiveShadow = true;
+            worldGroup.add(atoll);
+        });
+
+        // Andaman & Nicobar Islands Chain
+        [[26.5, 16], [27, 19], [26.8, 22], [27.5, 26], [28, 29]].forEach(([ax, az]) => {
+            const isl = new THREE.Mesh(
+                new THREE.ConeGeometry(1.1, 1.4, 8),
+                new THREE.MeshStandardMaterial({ color: 0x2d6e43, roughness: 0.7 })
+            );
+            isl.position.set(ax, 0.5, az);
+            isl.castShadow = true;
+            worldGroup.add(isl);
+        });
+
+        // Snow-Capped Himalayan Peaks
+        function addMountainRange(startX, startZ, endX, endZ, count, maxHeight) {
+            for (let i = 0; i < count; i++) {
+                const t = i / (count - 1);
+                const mx = THREE.MathUtils.lerp(startX, endX, t) + (Math.random() - 0.5) * 3.2;
+                const mz = THREE.MathUtils.lerp(startZ, endZ, t) + (Math.random() - 0.5) * 2.5;
+                const h = maxHeight * (0.65 + Math.random() * 0.45);
+                const r = 1.6 + Math.random() * 1.3;
+
+                const peakGroup = new THREE.Group();
+                const baseMesh = new THREE.Mesh(
+                    new THREE.ConeGeometry(r, h, 7),
+                    new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 })
+                );
+                baseMesh.position.y = h / 2;
+                baseMesh.castShadow = true;
+                peakGroup.add(baseMesh);
+
+                const snowMesh = new THREE.Mesh(
+                    new THREE.ConeGeometry(r * 0.48, h * 0.46, 7),
+                    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 })
+                );
+                snowMesh.position.y = h * 0.78;
+                peakGroup.add(snowMesh);
+
+                peakGroup.position.set(mx, 1.3, mz);
+                worldGroup.add(peakGroup);
+            }
+        }
+        addMountainRange(-13, -34, 2, -23, 14, 5.4);
+        addMountainRange(2, -23, 28, -23, 15, 5.8);
+
+        // =========================================================================
+        // 6. GTA-STYLE 3D WAYPOINT BEACONS & FLOATING SPRITE LABELS
+        // =========================================================================
+        const beaconObjects = {};
+
+        function createLabelSprite(loc, isMastered = false) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 400;
+            canvas.height = 96;
+            const ctx = canvas.getContext('2d');
+
+            const isIsland = loc.neighbourType.includes('ISLAND');
+
+            ctx.fillStyle = isMastered ? 'rgba(16, 185, 129, 0.92)' : 'rgba(10, 14, 28, 0.88)';
+            ctx.beginPath();
+            ctx.roundRect(14, 12, 372, 72, 24);
+            ctx.fill();
+
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = isMastered ? '#6ee7b7' : (isIsland ? '#00f0ff' : (loc.isNeighbour ? '#ff2a85' : '#facc15'));
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 25px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const prefix = isMastered ? '✓ ' : (isIsland ? '🏝️ ' : (loc.isNeighbour ? '🏔️ ' : '🇮🇳 '));
+            ctx.fillText(prefix + loc.name.toUpperCase(), 200, 38);
+
+            // Sub-tag showing Land vs Island Neighbour
+            ctx.fillStyle = isMastered ? '#d1fae5' : (isIsland ? '#67e8f9' : '#f9a8d4');
+            ctx.font = 'bold 14px monospace';
+            ctx.fillText(loc.neighbourType, 200, 65);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            const spriteMat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+            const sprite = new THREE.Sprite(spriteMat);
+            sprite.scale.set(10.5, 2.55, 1);
+            return sprite;
+        }
+
+        locations.forEach(loc => {
+            const group = new THREE.Group();
+            group.position.set(loc.x, 1.4, loc.z);
+
+            const ringGeo = new THREE.RingGeometry(1.1, 1.55, 32);
+            ringGeo.rotateX(-Math.PI / 2);
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: loc.color,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.9
+            });
+            const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+            ringMesh.position.y = 0.08;
+            group.add(ringMesh);
+
+            const beamGeo = new THREE.CylinderGeometry(0.32, 0.75, 11, 16, 1, true);
+            const beamMat = new THREE.MeshBasicMaterial({
+                color: loc.color,
+                transparent: true,
+                opacity: 0.24,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            const beamMesh = new THREE.Mesh(beamGeo, beamMat);
+            beamMesh.position.y = 5.5;
+            group.add(beamMesh);
+
+            const diamondMesh = new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.65, 0),
+                new THREE.MeshStandardMaterial({
+                    color: loc.color,
+                    emissive: loc.color,
+                    emissiveIntensity: 0.85,
+                    roughness: 0.2
+                })
+            );
+            diamondMesh.position.y = 2.2;
+            group.add(diamondMesh);
+
+            const labelSprite = createLabelSprite(loc, false);
+            labelSprite.position.y = 4.8;
+            group.add(labelSprite);
+
+            const hitMesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(2.3, 2.3, 8, 12),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            hitMesh.position.y = 4;
+            hitMesh.userData = { locationId: loc.id };
+            group.add(hitMesh);
+
+            worldGroup.add(group);
+            beaconObjects[loc.id] = { group, ringMesh, beamMesh, diamondMesh, labelSprite, hitMesh, loc };
+        });
+
+        // GPS Route Line
+        const gpsRouteLine = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+            new THREE.LineBasicMaterial({ color: 0x00f0ff, linewidth: 3 })
+        );
+        gpsRouteLine.visible = false;
+        worldGroup.add(gpsRouteLine);
+        let activeGpsDestination = null;
+
+        // =========================================================================
+        // 7. STYLIZED 3D CHARACTER AVATAR
+        // =========================================================================
+        const playerGroup = new THREE.Group();
+        scene.add(playerGroup);
+        let charParts = {};
+
+        function buildCharacterMesh(charData) {
+            while (playerGroup.children.length > 0) {
+                playerGroup.remove(playerGroup.children[0]);
+            }
+
+            const bodyMat = new THREE.MeshStandardMaterial({ color: charData.jacketColor, roughness: 0.45 });
+            const accentMat = new THREE.MeshStandardMaterial({
+                color: charData.shirtColor,
+                emissive: charData.shirtColor,
+                emissiveIntensity: 0.35,
+                roughness: 0.3
+            });
+            const skinMat = new THREE.MeshStandardMaterial({ color: charData.skinColor, roughness: 0.55 });
+            const hairMat = new THREE.MeshStandardMaterial({ color: charData.hairColor, roughness: 0.7 });
+            const pantsMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
+
+            const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.1, 0.38), pantsMat);
+            leftLeg.position.set(-0.24, 0.55, 0);
+            leftLeg.castShadow = true;
+            playerGroup.add(leftLeg);
+
+            const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.1, 0.38), pantsMat);
+            rightLeg.position.set(0.24, 0.55, 0);
+            rightLeg.castShadow = true;
+            playerGroup.add(rightLeg);
+
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.25, 0.52), bodyMat);
+            torso.position.set(0, 1.72, 0);
+            torso.castShadow = true;
+            playerGroup.add(torso);
+
+            const chestStripe = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.18, 0.55), accentMat);
+            chestStripe.position.set(0, 1.72, 0);
+            playerGroup.add(chestStripe);
+
+            const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.12, 0.32), bodyMat);
+            leftArm.position.set(-0.66, 1.7, 0);
+            leftArm.castShadow = true;
+            playerGroup.add(leftArm);
+
+            const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.12, 0.32), bodyMat);
+            rightArm.position.set(0.66, 1.7, 0);
+            rightArm.castShadow = true;
+            playerGroup.add(rightArm);
+
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.68, 0.64), skinMat);
+            head.position.set(0, 2.75, 0);
+            head.castShadow = true;
+            playerGroup.add(head);
+
+            const hair = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.26, 0.7), hairMat);
+            hair.position.set(0, 3.08, -0.02);
+            playerGroup.add(hair);
+
+            const visor = new THREE.Mesh(
+                new THREE.BoxGeometry(0.66, 0.16, 0.12),
+                new THREE.MeshStandardMaterial({
+                    color: 0x050814,
+                    emissive: charData.accentColor,
+                    emissiveIntensity: 0.55,
+                    roughness: 0.1,
+                    metalness: 0.9
+                })
+            );
+            visor.position.set(0, 2.78, 0.32);
+            playerGroup.add(visor);
+
+            const auraRing = new THREE.Mesh(
+                new THREE.RingGeometry(0.85, 1.15, 32).rotateX(-Math.PI / 2),
+                new THREE.MeshBasicMaterial({ color: charData.accentColor, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+            );
+            auraRing.position.y = 0.04;
+            playerGroup.add(auraRing);
+
+            charParts = { leftLeg, rightLeg, leftArm, rightArm, auraRing };
+        }
+
+        const pedestalGroup = new THREE.Group();
+        const pedBase = new THREE.Mesh(
+            new THREE.CylinderGeometry(2.6, 3.1, 0.45, 36),
+            new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.85, roughness: 0.2 })
+        );
+        pedBase.position.y = -0.22;
+        pedBase.receiveShadow = true;
+        pedestalGroup.add(pedBase);
+
+        const pedNeon = new THREE.Mesh(
+            new THREE.TorusGeometry(2.62, 0.06, 12, 48).rotateX(Math.PI / 2),
+            new THREE.MeshBasicMaterial({ color: 0xff2a85 })
+        );
+        pedestalGroup.add(pedNeon);
+        scene.add(pedestalGroup);
+
+        // =========================================================================
+        // 8. SCREEN 1: CHARACTER SELECTION UI & TRANSITION LOGIC
+        // =========================================================================
+        function renderCharacterCards() {
+            const container = document.getElementById('character-cards');
+            container.innerHTML = '';
+            characters.forEach((c, idx) => {
+                const isSelected = idx === gameState.selectedCharIndex;
+                const btn = document.createElement('button');
+                btn.className = `text-left p-3 sm:p-4 rounded-xl transition-all flex items-center gap-3 cursor-pointer ${
+                    isSelected
+                        ? 'gta-panel border-2 border-pink-500 bg-pink-500/15 scale-[1.02]'
+                        : 'gta-panel border border-white/10 opacity-75 hover:opacity-100'
+                }`;
+                btn.onclick = () => selectCharacter(idx);
+                btn.innerHTML = `
+                    <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center text-xl sm:text-2xl shrink-0"
+                         style="background: linear-gradient(135deg, rgba(255,42,133,0.35), rgba(255,157,0,0.35)); border: 1px solid rgba(255,255,255,0.2);">
+                        ${c.icon}
+                    </div>
+                    <div class="overflow-hidden">
+                        <div class="font-display text-xl sm:text-2xl tracking-wide text-white truncate">${c.shortName}</div>
+                        <div class="text-[10px] sm:text-xs font-mono-tech text-amber-300 truncate">${c.role}</div>
+                    </div>
+                `;
+                container.appendChild(btn);
+            });
+        }
+
+        function selectCharacter(idx) {
+            sfx.select();
+            gameState.selectedCharIndex = idx;
+            const c = characters[idx];
+
+            renderCharacterCards();
+
+            document.getElementById('char-role-badge').innerText = c.role;
+            document.getElementById('char-name').innerText = c.name;
+            document.getElementById('char-avatar-badge').innerText = c.icon;
+            document.getElementById('char-bio').innerText = c.bio;
+
+            document.getElementById('stat-nav-val').innerText = c.stats.nav + '%';
+            document.getElementById('stat-nav-bar').style.width = c.stats.nav + '%';
+
+            document.getElementById('stat-intel-val').innerText = c.stats.intel + '%';
+            document.getElementById('stat-intel-bar').style.width = c.stats.intel + '%';
+
+            document.getElementById('stat-speed-val').innerText = c.stats.speed + '%';
+            document.getElementById('stat-speed-bar').style.width = c.stats.speed + '%';
+
+            pedNeon.material.color.setHex(c.accentColor);
+            buildCharacterMesh(c);
+        }
+
+        function setupCharacterSelectScene() {
+            gameState.mode = 'CHARACTER_SELECT';
+            worldGroup.visible = false;
+            pedestalGroup.visible = true;
+            controls.enabled = false;
+
+            playerGroup.position.set(0.6, 0, 0);
+            playerGroup.scale.set(1.45, 1.45, 1.45);
+            playerGroup.rotation.set(0, -0.35, 0);
+            pedestalGroup.position.set(0.6, 0, 0);
+
+            camera.position.set(0, 2.8, 8.8);
+            camera.lookAt(0.3, 2.1, 0);
+
+            document.getElementById('character-screen').classList.remove('hidden');
+            document.getElementById('game-hud').classList.add('hidden');
+            document.getElementById('game-hud').classList.remove('flex');
+        }
+
+        function enterWorld() {
+            sfx.enterWorld();
+            const c = characters[gameState.selectedCharIndex];
+
+            gameState.mode = 'EXPLORE';
+            worldGroup.visible = true;
+            pedestalGroup.visible = false;
+
+            // Place Player Character in India (as specified in Step 3 of the Guide)
+            playerGroup.scale.set(0.95, 0.95, 0.95);
+            playerGroup.position.set(-4, 1.4, -8);
+            playerGroup.rotation.set(0, 0, 0);
+
+            document.getElementById('hud-char-icon').innerText = c.icon;
+            document.getElementById('hud-char-name').innerText = c.shortName;
+
+            document.getElementById('character-screen').classList.add('hidden');
+            document.getElementById('game-hud').classList.remove('hidden');
+            document.getElementById('game-hud').classList.add('flex');
+
+            controls.enabled = true;
+            controls.target.set(-2, 1.5, -2);
+            gameState.cameraFlyTarget = new THREE.Vector3(-4, 58, 54);
+            gameState.cameraLookTarget = new THREE.Vector3(0, 1.5, -4);
+        }
+
+        function switchCharacterScreen() {
+            sfx.select();
+            closeDossier();
+            setupCharacterSelectScene();
+        }
+
+        function toggleAfghanistanNote() {
+            sfx.select();
+            const box = document.getElementById('afghanistan-note-box');
+            box.classList.toggle('hidden');
+        }
+
+        // =========================================================================
+        // 9. SEARCH BAR (SAT-NAV GPS) & FLY-TO LOGIC
+        // =========================================================================
+        const searchInput = document.getElementById('satnav-search');
+        const searchResultsBox = document.getElementById('search-results');
+        const clearSearchBtn = document.getElementById('clear-search-btn');
+
+        searchInput.addEventListener('input', (e) => {
+            const query = e.target.value.trim().toLowerCase();
+            if (!query) {
+                searchResultsBox.classList.add('hidden');
+                clearSearchBtn.classList.add('hidden');
+                return;
+            }
+            clearSearchBtn.classList.remove('hidden');
+
+            const matches = locations.filter(loc =>
+                loc.name.toLowerCase().includes(query) ||
+                loc.neighbourType.toLowerCase().includes(query) ||
+                loc.terrain.toLowerCase().includes(query) ||
+                loc.capital.toLowerCase().includes(query)
+            );
+
+            renderSearchDropdown(matches);
+        });
+
+        searchInput.addEventListener('focus', () => {
+            if (searchInput.value.trim() === '') {
+                renderSearchDropdown(locations);
+            }
+        });
+
+        function renderSearchDropdown(list) {
+            searchResultsBox.innerHTML = '';
+            if (list.length === 0) {
+                searchResultsBox.innerHTML = `<div class="p-3.5 text-xs text-slate-400 font-mono-tech">No matching destination found. Try Nepal, Sri Lanka, Bangladesh...</div>`;
+                searchResultsBox.classList.remove('hidden');
+                return;
+            }
+
+            list.forEach(loc => {
+                const isDone = gameState.masteredIds.has(loc.id);
+                const isIsland = loc.neighbourType.includes('ISLAND');
+                const row = document.createElement('button');
+                row.className = 'w-full text-left px-4 py-3 hover:bg-white/10 transition-colors flex items-center justify-between gap-3 cursor-pointer';
+                row.onclick = () => selectLocationFromSearch(loc.id);
+                row.innerHTML = `
+                    <div>
+                        <div class="text-xs sm:text-sm font-bold text-white flex items-center gap-2">
+                            <span>${loc.name}</span>
+                            <span class="text-[9px] px-1.5 py-0.5 rounded font-mono-tech ${
+                                isIsland ? 'bg-cyan-500/25 text-cyan-300' : (loc.isNeighbour ? 'bg-pink-500/25 text-pink-300' : 'bg-amber-500/25 text-amber-300')
+                            }">${loc.neighbourType}</span>
+                        </div>
+                        <div class="text-[11px] text-slate-400">${loc.terrain} • ${loc.direction}</div>
+                    </div>
+                    <div class="text-xs font-mono-tech ${isDone ? 'text-emerald-400' : 'text-amber-300'}">
+                        ${isDone ? '✓ FACT CARD' : 'NAVIGATE →'}
+                    </div>
+                `;
+                searchResultsBox.appendChild(row);
+            });
+            searchResultsBox.classList.remove('hidden');
+        }
+
+        function clearSearch() {
+            searchInput.value = '';
+            searchResultsBox.classList.add('hidden');
+            clearSearchBtn.classList.add('hidden');
+        }
+
+        function selectLocationFromSearch(locId) {
+            const loc = locations.find(l => l.id === locId);
+            if (!loc) return;
+            sfx.select();
+            clearSearch();
+
+            activeGpsDestination = loc;
+            gpsRouteLine.visible = true;
+
+            gameState.cameraLookTarget = new THREE.Vector3(loc.x, 1.5, loc.z);
+            gameState.cameraFlyTarget = new THREE.Vector3(loc.x + 2, 26, loc.z + 24);
+
+            openLocationDossier(loc);
+        }
+
+        function quickFlyTo(locId) {
+            selectLocationFromSearch(locId);
+        }
+
+        // Click on 3D Beacons directly via Raycaster
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2();
+        let pointerDownPos = { x: 0, y: 0 };
+
+        renderer.domElement.addEventListener('pointerdown', (e) => {
+            pointerDownPos = { x: e.clientX, y: e.clientY };
+        });
+
+        renderer.domElement.addEventListener('pointerup', (e) => {
+            if (gameState.mode !== 'EXPLORE') return;
+            const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+            if (dist > 6) return;
+
+            pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+            pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(pointer, camera);
+
+            const hitMeshes = Object.values(beaconObjects).map(b => b.hitMesh);
+            const intersects = raycaster.intersectObjects(hitMeshes, false);
+            if (intersects.length > 0) {
+                const locId = intersects[0].object.userData.locationId;
+                selectLocationFromSearch(locId);
+            }
+        });
+
+        // =========================================================================
+        // 10. LEARN DOSSIER -> QUIZ -> POST-QUESTION GEOGRAPHY FACT CARD SYSTEM
+        // =========================================================================
+        function openLocationDossier(loc) {
+            gameState.activeLocation = loc;
+            const isMastered = gameState.masteredIds.has(loc.id);
+            const isIsland = loc.neighbourType.includes('ISLAND');
+
+            const typeBadge = document.getElementById('dossier-neighbour-type');
+            typeBadge.innerText = (isIsland ? '🏝️ ' : (loc.isNeighbour ? '🏔️ ' : '🇮🇳 ')) + loc.neighbourType;
+            typeBadge.className = `px-2.5 py-0.5 rounded text-[11px] font-mono-tech uppercase tracking-wider border ${
+                isIsland
+                    ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/40'
+                    : (loc.isNeighbour ? 'bg-pink-500/20 text-pink-200 border-pink-400/40' : 'bg-amber-500/20 text-amber-200 border-amber-400/40')
+            }`;
+
+            const statusBadge = document.getElementById('dossier-status-badge');
+            if (isMastered) {
+                statusBadge.innerText = '✓ VISITED & FACT CARD COLLECTED';
+                statusBadge.className = 'px-2.5 py-0.5 rounded text-[11px] font-mono-tech uppercase tracking-wider bg-emerald-500/25 text-emerald-300 border border-emerald-400/40';
+            } else {
+                statusBadge.innerText = 'DESTINATION UNLOCKED';
+                statusBadge.className = 'px-2.5 py-0.5 rounded text-[11px] font-mono-tech uppercase tracking-wider bg-amber-500/20 text-amber-300';
+            }
+
+            document.getElementById('dossier-title').innerText = loc.name.toUpperCase();
+            document.getElementById('dossier-subtitle').innerText = `${loc.terrain} • Capital: ${loc.capital}`;
+
+            document.getElementById('fact-capital').innerText = loc.capital;
+            document.getElementById('fact-terrain').innerText = loc.terrain;
+            document.getElementById('fact-direction').innerText = loc.direction;
+            document.getElementById('dossier-description').innerText = loc.description;
+
+            const highlightsEl = document.getElementById('dossier-highlights');
+            highlightsEl.innerHTML = '';
+            loc.highlights.forEach(item => {
+                const li = document.createElement('li');
+                li.className = 'flex items-start gap-2.5 bg-white/5 p-2.5 rounded-lg border border-white/5';
+                li.innerHTML = `<span class="text-pink-400 font-bold mt-0.5">▸</span><span>${item}</span>`;
+                highlightsEl.appendChild(li);
+            });
+
+            // If already mastered, let player view their unlocked Fact Card or re-read intel!
+            if (isMastered) {
+                showPostQuestionFactCard(loc, true);
+            } else {
+                switchToLearnView();
+            }
+
+            const modal = document.getElementById('dossier-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeDossier() {
+            const modal = document.getElementById('dossier-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            gameState.activeLocation = null;
+        }
+
+        function switchToLearnView() {
+            document.getElementById('dossier-learn-view').classList.remove('hidden');
+            document.getElementById('dossier-quiz-view').classList.add('hidden');
+            document.getElementById('dossier-factcard-view').classList.add('hidden');
+
+            document.getElementById('dossier-start-quiz-btn').classList.remove('hidden');
+            document.getElementById('dossier-back-learn-btn').classList.add('hidden');
+            document.getElementById('dossier-continue-btn').classList.add('hidden');
+        }
+
+        function startLocationQuiz() {
+            sfx.select();
+            const loc = gameState.activeLocation;
+            if (!loc) return;
+
+            gameState.answeredCurrent = false;
+
+            document.getElementById('dossier-learn-view').classList.add('hidden');
+            document.getElementById('dossier-quiz-view').classList.remove('hidden');
+            document.getElementById('dossier-factcard-view').classList.add('hidden');
+
+            document.getElementById('dossier-start-quiz-btn').classList.add('hidden');
+            document.getElementById('dossier-back-learn-btn').classList.remove('hidden');
+            document.getElementById('dossier-continue-btn').classList.add('hidden');
+
+            document.getElementById('quiz-question-text').innerText = loc.question;
+
+            const feedbackBox = document.getElementById('quiz-feedback-box');
+            feedbackBox.classList.add('hidden');
+
+            const optionsContainer = document.getElementById('quiz-options-container');
+            optionsContainer.innerHTML = '';
+
+            const letters = ['A', 'B', 'C'];
+            loc.options.forEach((optText, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'quiz-opt-btn w-full text-left p-3.5 rounded-xl bg-white/5 hover:bg-pink-500/20 border border-white/15 hover:border-pink-400/60 transition-all flex items-center gap-3 cursor-pointer';
+                btn.onclick = () => submitQuizAnswer(idx, btn);
+                btn.innerHTML = `
+                    <span class="w-7 h-7 rounded-lg bg-slate-800 border border-white/15 flex items-center justify-center font-mono-tech text-xs font-bold text-amber-300 shrink-0">
+                        ${letters[idx]}
+                    </span>
+                    <span class="text-sm font-medium text-white">${optText}</span>
+                `;
+                optionsContainer.appendChild(btn);
+            });
+        }
+
+        function submitQuizAnswer(selectedIndex, btnEl) {
+            if (gameState.answeredCurrent) return;
+
+            const loc = gameState.activeLocation;
+            const feedbackBox = document.getElementById('quiz-feedback-box');
+
+            if (selectedIndex === loc.answer) {
+                sfx.success();
+                gameState.answeredCurrent = true;
+
+                btnEl.className = 'quiz-opt-btn w-full text-left p-3.5 rounded-xl bg-emerald-500/25 border-2 border-emerald-400 flex items-center gap-3';
+                document.querySelectorAll('.quiz-opt-btn').forEach(b => b.disabled = true);
+
+                // Prevent repeat scoring (Step 6 requirement in Guide!)
+                const isFirstTime = !gameState.masteredIds.has(loc.id);
+                if (isFirstTime) {
+                    gameState.score += 10;
+                    markLocationMastered(loc);
+                }
+
+                feedbackBox.className = 'rounded-xl p-3.5 text-xs sm:text-sm font-medium border bg-emerald-500/20 border-emerald-400/50 text-emerald-200';
+                feedbackBox.innerHTML = isFirstTime
+                    ? `✅ <b>CORRECT! +10 POINTS!</b> Unlocking your Country Geography Fact Card...`
+                    : `✅ <b>CORRECT!</b> (Already scored — opening your collected Fact Card...)`;
+                feedbackBox.classList.remove('hidden');
+
+                // Automatically reveal the rich Post-Question Geography Fact Card!
+                setTimeout(() => {
+                    if (gameState.activeLocation && gameState.activeLocation.id === loc.id) {
+                        showPostQuestionFactCard(loc, !isFirstTime);
+                    }
+                }, 850);
+            } else {
+                sfx.error();
+                btnEl.className = 'quiz-opt-btn w-full text-left p-3.5 rounded-xl bg-rose-500/25 border border-rose-500 flex items-center gap-3 opacity-75';
+                btnEl.disabled = true;
+
+                feedbackBox.className = 'rounded-xl p-3.5 text-xs sm:text-sm font-medium border bg-rose-500/20 border-rose-400/50 text-rose-200';
+                feedbackBox.innerHTML = `❌ <b>NOT QUITE!</b> Hint: ${loc.hint}`;
+                feedbackBox.classList.remove('hidden');
+            }
+        }
+
+        // Displays the Post-Question Country Fact Card (Core user request + Guide Extension)
+        function showPostQuestionFactCard(loc, alreadyVisited = false) {
+            document.getElementById('dossier-learn-view').classList.add('hidden');
+            document.getElementById('dossier-quiz-view').classList.add('hidden');
+            document.getElementById('dossier-factcard-view').classList.remove('hidden');
+
+            document.getElementById('dossier-start-quiz-btn').classList.add('hidden');
+            document.getElementById('dossier-back-learn-btn').classList.remove('hidden');
+            document.getElementById('dossier-continue-btn').classList.remove('hidden');
+
+            document.getElementById('factcard-country-title').innerText = `${loc.name.toUpperCase()} • GEOGRAPHY FACT CARD`;
+            document.getElementById('factcard-classification').innerText = loc.neighbourType;
+            document.getElementById('factcard-geolink').innerText = `${loc.terrain} (${loc.direction})`;
+
+            const factsListEl = document.getElementById('factcard-facts-list');
+            factsListEl.innerHTML = '';
+            loc.postFacts.forEach((factText, idx) => {
+                const div = document.createElement('div');
+                div.className = 'p-3 rounded-xl bg-black/40 border border-emerald-400/20 flex items-start gap-2.5';
+                div.innerHTML = `
+                    <span class="w-5 h-5 rounded-full bg-emerald-500/25 text-emerald-300 font-mono-tech text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                        ${idx + 1}
+                    </span>
+                    <span class="leading-relaxed">${factText}</span>
+                `;
+                factsListEl.appendChild(div);
+            });
+        }
+
+        function completeFactCardAndClose() {
+            sfx.select();
+            closeDossier();
+
+            // Check if all 8 required neighbours are visited & mastered!
+            const neighboursMastered = locations.filter(l => l.isNeighbour && gameState.masteredIds.has(l.id)).length;
+            if (neighboursMastered === 8 && !gameState.winShown) {
+                gameState.winShown = true;
+                setTimeout(() => {
+                    sfx.missionPassed();
+                    document.getElementById('final-score-display').innerText = `${gameState.score} PTS`;
+                    document.getElementById('final-facts-display').innerText = `${gameState.masteredIds.size} CARDS`;
+                    const mpModal = document.getElementById('mission-passed-modal');
+                    mpModal.classList.remove('hidden');
+                    mpModal.classList.add('flex');
+                }, 300);
+            }
+        }
+
+        function markLocationMastered(loc) {
+            gameState.masteredIds.add(loc.id);
+
+            const bObj = beaconObjects[loc.id];
+            if (bObj) {
+                bObj.ringMesh.material.color.setHex(0x10b981);
+                bObj.beamMesh.material.color.setHex(0x10b981);
+                bObj.diamondMesh.material.color.setHex(0x10b981);
+                bObj.diamondMesh.material.emissive.setHex(0x10b981);
+
+                bObj.group.remove(bObj.labelSprite);
+                bObj.labelSprite = createLabelSprite(loc, true);
+                bObj.labelSprite.position.y = 4.8;
+                bObj.group.add(bObj.labelSprite);
+            }
+
+            if (activeGpsDestination && activeGpsDestination.id === loc.id) {
+                gpsRouteLine.visible = false;
+                activeGpsDestination = null;
+            }
+
+            updateHudStats();
+        }
+
+        function updateHudStats() {
+            document.getElementById('hud-score').innerText = `${gameState.score} PTS`;
+            const neighboursDone = locations.filter(l => l.isNeighbour && gameState.masteredIds.has(l.id)).length;
+            document.getElementById('hud-mastered').innerText = neighboursDone;
+            document.getElementById('hud-facts-count').innerText = gameState.masteredIds.size;
+        }
+
+        function continueFreeRoam() {
+            const mpModal = document.getElementById('mission-passed-modal');
+            mpModal.classList.add('hidden');
+            mpModal.classList.remove('flex');
+        }
+
+        function openTravelLogFromWin() {
+            continueFreeRoam();
+            toggleTravelLogModal();
+        }
+
+        function resetGame() {
+            gameState.score = 0;
+            gameState.winShown = false;
+            gameState.masteredIds.clear();
+            locations.forEach(loc => {
+                const bObj = beaconObjects[loc.id];
+                if (bObj) {
+                    bObj.ringMesh.material.color.setHex(loc.color);
+                    bObj.beamMesh.material.color.setHex(loc.color);
+                    bObj.diamondMesh.material.color.setHex(loc.color);
+                    bObj.diamondMesh.material.emissive.setHex(loc.color);
+                    bObj.group.remove(bObj.labelSprite);
+                    bObj.labelSprite = createLabelSprite(loc, false);
+                    bObj.labelSprite.position.y = 4.8;
+                    bObj.group.add(bObj.labelSprite);
+                }
+            });
+            updateHudStats();
+            continueFreeRoam();
+            playerGroup.position.set(-4, 1.4, -8);
+        }
+
+        // =========================================================================
+        // 11. TRAVEL LOG (COLLECTED FACT CARDS) & ATLAS DIRECTORY MODALS
+        // =========================================================================
+        function toggleTravelLogModal() {
+            sfx.select();
+            const modal = document.getElementById('travellog-modal');
+            const isHidden = modal.classList.contains('hidden');
+            if (isHidden) {
+                const grid = document.getElementById('travellog-grid');
+                grid.innerHTML = '';
+
+                const unlockedLocs = locations.filter(l => gameState.masteredIds.has(l.id));
+                if (unlockedLocs.length === 0) {
+                    grid.innerHTML = `
+                        <div class="col-span-full text-center py-10 text-slate-400 space-y-2">
+                            <div class="text-4xl">🗂️</div>
+                            <div class="font-display text-2xl text-white">NO FACT CARDS COLLECTED YET</div>
+                            <p class="text-xs max-w-md mx-auto">Travel to any country marker on the 3D map (or search for it) and answer its geography question to unlock its Country Fact Card!</p>
+                        </div>
+                    `;
+                } else {
+                    unlockedLocs.forEach(loc => {
+                        const card = document.createElement('div');
+                        card.className = 'rounded-2xl p-4 bg-gradient-to-br from-emerald-950/70 to-slate-900/90 border border-emerald-400/40 flex flex-col justify-between gap-3';
+                        card.innerHTML = `
+                            <div>
+                                <div class="flex items-center justify-between gap-2 mb-1">
+                                    <span class="text-[10px] font-mono-tech uppercase px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                                        ${loc.neighbourType}
+                                    </span>
+                                    <span class="text-[10px] font-mono-tech text-amber-300">Capital: ${loc.capital}</span>
+                                </div>
+                                <h3 class="font-display text-2xl text-white tracking-wide">${loc.name}</h3>
+                                <ul class="mt-2 space-y-1.5 text-xs text-slate-200">
+                                    ${loc.postFacts.map(f => `<li class="flex items-start gap-1.5"><span class="text-emerald-400">•</span><span>${f}</span></li>`).join('')}
+                                </ul>
+                            </div>
+                        `;
+                        grid.appendChild(card);
+                    });
+                }
+
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            } else {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        function toggleAllLocationsModal() {
+            sfx.select();
+            const modal = document.getElementById('atlas-modal');
+            const isHidden = modal.classList.contains('hidden');
+            if (isHidden) {
+                const grid = document.getElementById('atlas-grid');
+                grid.innerHTML = '';
+                locations.forEach(loc => {
+                    const isDone = gameState.masteredIds.has(loc.id);
+                    const isIsland = loc.neighbourType.includes('ISLAND');
+                    const card = document.createElement('button');
+                    card.className = `text-left p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-2 ${
+                        isDone
+                            ? 'bg-emerald-500/15 border-emerald-400/50'
+                            : 'bg-white/5 hover:bg-white/10 border-white/15'
+                    }`;
+                    card.onclick = () => {
+                        modal.classList.add('hidden');
+                        modal.classList.remove('flex');
+                        selectLocationFromSearch(loc.id);
+                    };
+                    card.innerHTML = `
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[10px] font-mono-tech uppercase px-2 py-0.5 rounded ${
+                                isIsland ? 'bg-cyan-500/25 text-cyan-300' : (loc.isNeighbour ? 'bg-pink-500/25 text-pink-300' : 'bg-amber-500/25 text-amber-300')
+                            }">
+                                ${loc.neighbourType}
+                            </span>
+                            <span class="text-xs font-mono-tech ${isDone ? 'text-emerald-400' : 'text-amber-300'}">
+                                ${isDone ? '✓ FACT CARD' : 'VISIT →'}
+                            </span>
+                        </div>
+                        <div>
+                            <div class="font-display text-2xl text-white tracking-wide">${loc.name}</div>
+                            <div class="text-xs text-slate-400">${loc.terrain} • ${loc.direction}</div>
+                        </div>
+                    `;
+                    grid.appendChild(card);
+                });
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            } else {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        // =========================================================================
+        // 12. KEYBOARD & TOUCH MOVEMENT + PROXIMITY DETECTION + MINI-RADAR
+        // =========================================================================
+        const keysPressed = {};
+
+        window.addEventListener('keydown', (e) => {
+            if (document.activeElement === searchInput) {
+                if (e.key === 'Escape') {
+                    clearSearch();
+                    searchInput.blur();
+                }
+                return;
+            }
+            keysPressed[e.key.toLowerCase()] = true;
+            if (e.key.toLowerCase() === 'e' && gameState.proximityLocation && !gameState.activeLocation) {
+                openLocationDossier(gameState.proximityLocation);
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keysPressed[e.key.toLowerCase()] = false;
+        });
+
+        function bindDpadButton(btnId, keyName) {
+            const btn = document.getElementById(btnId);
+            if (!btn) return;
+            const start = (e) => { e.preventDefault(); keysPressed[keyName] = true; };
+            const end = (e) => { e.preventDefault(); keysPressed[keyName] = false; };
+            btn.addEventListener('touchstart', start, { passive: false });
+            btn.addEventListener('touchend', end);
+            btn.addEventListener('mousedown', start);
+            btn.addEventListener('mouseup', end);
+            btn.addEventListener('mouseleave', end);
+        }
+        bindDpadButton('btn-up', 'arrowup');
+        bindDpadButton('btn-down', 'arrowdown');
+        bindDpadButton('btn-left', 'arrowleft');
+        bindDpadButton('btn-right', 'arrowright');
+
+        function openCurrentProximityDossier() {
+            if (gameState.proximityLocation) {
+                openLocationDossier(gameState.proximityLocation);
+            }
+        }
+
+        const radarCanvas = document.getElementById('radar-canvas');
+        const radarCtx = radarCanvas.getContext('2d');
+
+        function drawMiniRadar() {
+            const w = radarCanvas.width;
+            const h = radarCanvas.height;
+            radarCtx.clearRect(0, 0, w, h);
+
+            radarCtx.strokeStyle = 'rgba(0, 240, 255, 0.14)';
+            radarCtx.lineWidth = 1;
+            for (let gx = 0; gx < w; gx += 25) {
+                radarCtx.beginPath(); radarCtx.moveTo(gx, 0); radarCtx.lineTo(gx, h); radarCtx.stroke();
+            }
+            for (let gy = 0; gy < h; gy += 22) {
+                radarCtx.beginPath(); radarCtx.moveTo(0, gy); radarCtx.lineTo(w, gy); radarCtx.stroke();
+            }
+
+            const cx = w / 2;
+            const cy = h / 2;
+            const scale = 2.1;
+
+            locations.forEach(loc => {
+                const dx = (loc.x - playerGroup.position.x) * scale;
+                const dz = (loc.z - playerGroup.position.z) * scale;
+                const rx = cx + dx;
+                const ry = cy + dz;
+
+                if (rx >= 4 && rx <= w - 4 && ry >= 4 && ry <= h - 4) {
+                    const isIsland = loc.neighbourType.includes('ISLAND');
+                    radarCtx.fillStyle = gameState.masteredIds.has(loc.id)
+                        ? '#10b981'
+                        : (isIsland ? '#00f0ff' : (loc.isNeighbour ? '#ff2a85' : '#facc15'));
+                    radarCtx.beginPath();
+                    radarCtx.arc(rx, ry, loc.isNeighbour ? 3.5 : 2.8, 0, Math.PI * 2);
+                    radarCtx.fill();
+                }
+            });
+
+            radarCtx.save();
+            radarCtx.translate(cx, cy);
+            radarCtx.rotate(-playerGroup.rotation.y);
+            radarCtx.fillStyle = '#fbbf24';
+            radarCtx.beginPath();
+            radarCtx.moveTo(0, -6);
+            radarCtx.lineTo(4.5, 5);
+            radarCtx.lineTo(0, 2.5);
+            radarCtx.lineTo(-4.5, 5);
+            radarCtx.closePath();
+            radarCtx.fill();
+            radarCtx.restore();
+        }
+
+        // =========================================================================
+        // 13. MAIN ANIMATION LOOP & WINDOW RESIZE
+        // =========================================================================
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.getElapsedTime();
+
+            oceanMesh.position.y = Math.sin(elapsed * 1.4) * 0.08;
+            waterBumpTex.offset.x = elapsed * 0.015;
+            waterBumpTex.offset.y = elapsed * 0.01;
+
+            if (gameState.mode === 'CHARACTER_SELECT') {
+                playerGroup.rotation.y = Math.sin(elapsed * 0.7) * 0.45 - 0.25;
+                if (charParts.auraRing) {
+                    const s = 1 + Math.sin(elapsed * 3) * 0.06;
+                    charParts.auraRing.scale.set(s, s, 1);
+                }
+            } else if (gameState.mode === 'EXPLORE') {
+                Object.values(beaconObjects).forEach((b, idx) => {
+                    b.diamondMesh.rotation.y = elapsed * 2.2 + idx;
+                    b.diamondMesh.position.y = 2.2 + Math.sin(elapsed * 3 + idx) * 0.25;
+                    const pulse = 1 + Math.sin(elapsed * 3.5 + idx) * 0.14;
+                    b.ringMesh.scale.set(pulse, pulse, 1);
+                });
+
+                let moveX = 0;
+                let moveZ = 0;
+                if (keysPressed['w'] || keysPressed['arrowup']) moveZ -= 1;
+                if (keysPressed['s'] || keysPressed['arrowdown']) moveZ += 1;
+                if (keysPressed['a'] || keysPressed['arrowleft']) moveX -= 1;
+                if (keysPressed['d'] || keysPressed['arrowright']) moveX += 1;
+
+                if (moveX !== 0 || moveZ !== 0) {
+                    gameState.cameraFlyTarget = null;
+
+                    const len = Math.hypot(moveX, moveZ);
+                    moveX /= len;
+                    moveZ /= len;
+
+                    const charSpeedStat = characters[gameState.selectedCharIndex].stats.speed;
+                    const speed = (14 + (charSpeedStat - 80) * 0.25) * dt;
+
+                    playerGroup.position.x = THREE.MathUtils.clamp(playerGroup.position.x + moveX * speed, -44, 46);
+                    playerGroup.position.z = THREE.MathUtils.clamp(playerGroup.position.z + moveZ * speed, -44, 50);
+
+                    const targetAngle = Math.atan2(moveX, moveZ);
+                    playerGroup.rotation.y = targetAngle;
+
+                    const swing = Math.sin(elapsed * 14) * 0.55;
+                    if (charParts.leftLeg) {
+                        charParts.leftLeg.rotation.x = swing;
+                        charParts.rightLeg.rotation.x = -swing;
+                        charParts.leftArm.rotation.x = -swing * 0.8;
+                        charParts.rightArm.rotation.x = swing * 0.8;
+                    }
+
+                    controls.target.lerp(new THREE.Vector3(playerGroup.position.x, 1.5, playerGroup.position.z), 0.08);
+                } else if (charParts.leftLeg) {
+                    charParts.leftLeg.rotation.x *= 0.85;
+                    charParts.rightLeg.rotation.x *= 0.85;
+                    charParts.leftArm.rotation.x *= 0.85;
+                    charParts.rightArm.rotation.x *= 0.85;
+                }
+
+                if (gameState.cameraFlyTarget && gameState.cameraLookTarget) {
+                    camera.position.lerp(gameState.cameraFlyTarget, 0.06);
+                    controls.target.lerp(gameState.cameraLookTarget, 0.08);
+                    if (camera.position.distanceTo(gameState.cameraFlyTarget) < 0.8) {
+                        gameState.cameraFlyTarget = null;
+                    }
+                }
+
+                if (gpsRouteLine.visible && activeGpsDestination) {
+                    const pts = [
+                        new THREE.Vector3(playerGroup.position.x, 2.0, playerGroup.position.z),
+                        new THREE.Vector3(
+                            (playerGroup.position.x + activeGpsDestination.x) * 0.5,
+                            6.5,
+                            (playerGroup.position.z + activeGpsDestination.z) * 0.5
+                        ),
+                        new THREE.Vector3(activeGpsDestination.x, 2.2, activeGpsDestination.z)
+                    ];
+                    const curve = new THREE.QuadraticBezierCurve3(pts[0], pts[1], pts[2]);
+                    gpsRouteLine.geometry.setFromPoints(curve.getPoints(28));
+                }
+
+                let nearest = null;
+                let nearestDist = 4.6;
+                for (const loc of locations) {
+                    const d = Math.hypot(playerGroup.position.x - loc.x, playerGroup.position.z - loc.z);
+                    if (d < nearestDist) {
+                        nearestDist = d;
+                        nearest = loc;
+                    }
+                }
+
+                const proxEl = document.getElementById('proximity-prompt');
+                if (nearest && !gameState.activeLocation) {
+                    gameState.proximityLocation = nearest;
+                    document.getElementById('proximity-type').innerText = `${nearest.neighbourType} REACHED`;
+                    document.getElementById('proximity-name').innerText = nearest.name.toUpperCase();
+                    proxEl.classList.remove('hidden');
+                } else {
+                    gameState.proximityLocation = null;
+                    proxEl.classList.add('hidden');
+                }
+
+                const lat = (22.5 - playerGroup.position.z * 0.42).toFixed(1);
+                const lon = (78.9 + playerGroup.position.x * 0.45).toFixed(1);
+                document.getElementById('hud-coords').innerText = `${lat}°N ${lon}°E`;
+                drawMiniRadar();
+
+                controls.update();
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.onload = () => {
+            selectCharacter(0);
+            setupCharacterSelectScene();
+            animate();
+        };
+    </script>
+</body>
+</html>
